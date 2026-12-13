@@ -21,6 +21,16 @@ Launcher first).
    - Hooks RuneLite's `bankSearchFilter` callback (same as core Bank plugin). Searches with
      a `:` (e.g. `tag:`) are left alone. Config toggle "Fuzzy search", on by default.
 
+   - Small gap (6px) above search results so the first row isn't against the tab line.
+3. **Blank spaces** to organise items. Cosmetic only: not items, don't use bank slots. *Built.*
+   - Right-click an item -> "Add blank before" (bottom of the menu, never the left-click).
+     Right-click a blank -> "Remove blank". (Dan's pick over row breaks and free dragging.)
+   - Stored per item (canonical id) as a count of blanks before it, so blanks move with the
+     item when it's rearranged. Saved in config key `bankimprovements.blanks`.
+   - Shown in tab views and "view all"; hidden during search.
+   - Blanks are our own widgets in the item container, created once and reused; recreated if
+     the bank replaces its children.
+
 ## How the wide bank works
 
 - Config "Extra columns" (default 4, so 12 columns). Capped so the bank never grows wider than

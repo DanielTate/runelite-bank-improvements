@@ -9,18 +9,22 @@ import java.util.Map;
 import javax.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Client;
+import net.runelite.api.MenuAction;
 import net.runelite.api.ScriptID;
+import net.runelite.api.events.MenuEntryAdded;
 import net.runelite.api.events.ScriptCallbackEvent;
 import net.runelite.api.events.ScriptPostFired;
 import net.runelite.api.events.WidgetClosed;
 import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.gameval.VarClientID;
+import net.runelite.api.widgets.JavaScriptCallback;
 import net.runelite.api.widgets.Widget;
 import net.runelite.api.widgets.WidgetSizeMode;
 import net.runelite.api.widgets.WidgetType;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.game.ItemManager;
+import net.runelite.client.plugins.bank.BankSearch;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.ConfigChanged;
 import net.runelite.client.plugins.Plugin;
@@ -58,6 +62,11 @@ public class BankImprovementsPlugin extends Plugin
 	private final Map<Integer, Integer> originalWidths = new HashMap<>();
 	private boolean rootPinned;
 	private final List<Widget> hiddenForSearch = new ArrayList<>();
+	private static final String BLANKS_KEY = "blanks";
+	// Blank spaces: how many sit before each item (canonical id), so they move with the item.
+	private final Map<Integer, Integer> blanksBefore = new HashMap<>();
+	private final List<Widget> blankWidgets = new ArrayList<>();
+	private final Map<Widget, Integer> blankAnchors = new HashMap<>();
 
 	@Inject
 	private Client client;
@@ -71,6 +80,12 @@ public class BankImprovementsPlugin extends Plugin
 	@Inject
 	private ItemManager itemManager;
 
+	@Inject
+	private ConfigManager configManager;
+
+	@Inject
+	private BankSearch bankSearch;
+
 	@Provides
 	BankImprovementsConfig provideConfig(ConfigManager configManager)
 	{
@@ -80,6 +95,7 @@ public class BankImprovementsPlugin extends Plugin
 	@Override
 	protected void startUp()
 	{
+		loadBlanks();
 		clientThread.invokeLater(() -> widen(true));
 	}
 
@@ -90,6 +106,12 @@ public class BankImprovementsPlugin extends Plugin
 		{
 			apply(0, true);
 			restoreContainers();
+			for (Widget blank : blankWidgets)
+			{
+				blank.setHidden(true);
+			}
+			blankWidgets.clear();
+			blankAnchors.clear();
 		});
 	}
 
@@ -308,10 +330,15 @@ public class BankImprovementsPlugin extends Plugin
 			hiddenForSearch.clear();
 		}
 
+		for (Widget blank : blankWidgets)
+		{
+			blank.setHidden(true);
+		}
+
 		List<Widget> visible = new ArrayList<>();
 		for (Widget child : children)
 		{
-			if (child == null || child.isSelfHidden())
+			if (child == null || child.isSelfHidden() || blankAnchors.containsKey(child))
 			{
 				continue;
 			}
@@ -366,27 +393,43 @@ public class BankImprovementsPlugin extends Plugin
 		int lastOriginalRowY = 0;
 		boolean inSection = false;
 		int newEnd = 0;
+		int blanksUsed = 0;
 
 		for (Widget w : visible)
 		{
 			if (isItem(w))
 			{
-				if (!inSection)
+				int anchor = itemManager.canonicalize(w.getItemId());
+				// Blanks are kept out of search results: they're for organising tabs.
+				int blanks = search == null ? blanksBefore.getOrDefault(anchor, 0) : 0;
+				int originalY = w.getOriginalY();
+				for (int cell = 0; cell <= blanks; cell++)
 				{
-					// Sorted search results start from the top row, not the best match's old row.
-					rowY = search != null ? firstY + SEARCH_TOP_GAP : w.getOriginalY() + shift;
-					column = 0;
-					inSection = true;
+					if (!inSection)
+					{
+						// Sorted search results start from the top row, not the best match's old row.
+						rowY = search != null ? firstY + SEARCH_TOP_GAP : originalY + shift;
+						column = 0;
+						inSection = true;
+					}
+					else if (column == columns)
+					{
+						rowY += ROW_HEIGHT;
+						column = 0;
+					}
+					int x = firstX + column * COLUMN_WIDTH;
+					if (cell < blanks)
+					{
+						placeBlank(items, blanksUsed++, anchor, x, rowY, w);
+					}
+					else
+					{
+						w.setOriginalX(x);
+						w.setOriginalY(rowY);
+					}
+					column++;
 				}
-				else if (column == columns)
-				{
-					rowY += ROW_HEIGHT;
-					column = 0;
-				}
-				lastOriginalRowY = w.getOriginalY();
-				w.setOriginalX(firstX + column * COLUMN_WIDTH);
-				w.setOriginalY(rowY);
-				column++;
+				lastOriginalRowY = originalY;
 			}
 			else
 			{
@@ -427,6 +470,128 @@ public class BankImprovementsPlugin extends Plugin
 		// Redraw the scrollbar for the new height, outside the script that is running now.
 		clientThread.invokeLater(() ->
 			client.runScript(ScriptID.UPDATE_SCROLLBAR, InterfaceID.Bankmain.SCROLLBAR, InterfaceID.Bankmain.ITEMS, scrollY));
+	}
+
+	/**
+	 * Shows blank number {@code index} at a cell, sized like the item after it. Blank widgets are
+	 * our own children of the item container, created once and reused on every rebuild.
+	 */
+	private void placeBlank(Widget items, int index, int anchor, int x, int y, Widget item)
+	{
+		Widget blank = index < blankWidgets.size() ? blankWidgets.get(index) : null;
+		if (blank == null || items.getChild(blank.getIndex()) != blank)
+		{
+			// First use, or the bank threw its children away: make a fresh one.
+			blankAnchors.remove(blank);
+			blank = items.createChild(WidgetType.GRAPHIC);
+			blank.setName("<col=ff9040>Blank</col>");
+			blank.setAction(0, "Remove blank");
+			blank.setHasListener(true);
+			Widget self = blank;
+			blank.setOnOpListener((JavaScriptCallback) event -> removeBlank(blankAnchors.getOrDefault(self, -1)));
+			if (index < blankWidgets.size())
+			{
+				blankWidgets.set(index, blank);
+			}
+			else
+			{
+				blankWidgets.add(blank);
+			}
+		}
+		blankAnchors.put(blank, anchor);
+		blank.setOriginalX(x);
+		blank.setOriginalY(y);
+		blank.setOriginalWidth(item.getOriginalWidth());
+		blank.setOriginalHeight(item.getOriginalHeight());
+		blank.setHidden(false);
+		blank.revalidate();
+	}
+
+	@Subscribe
+	public void onMenuEntryAdded(MenuEntryAdded event)
+	{
+		// One extra option per bank item, added alongside its Examine entry and placed at the
+		// bottom of the menu so it never becomes the left-click.
+		if (event.getActionParam1() != InterfaceID.Bankmain.ITEMS || !"Examine".equals(event.getOption())
+			|| activeSearch() != null)
+		{
+			return;
+		}
+		Widget items = client.getWidget(InterfaceID.Bankmain.ITEMS);
+		Widget item = items == null ? null : items.getChild(event.getActionParam0());
+		if (item == null || !isItem(item))
+		{
+			return;
+		}
+		int anchor = itemManager.canonicalize(item.getItemId());
+		client.getMenu().createMenuEntry(1)
+			.setOption("Add blank before")
+			.setTarget(event.getTarget())
+			.setType(MenuAction.RUNELITE)
+			.onClick(e -> addBlank(anchor));
+	}
+
+	private void addBlank(int anchor)
+	{
+		blanksBefore.merge(anchor, 1, Integer::sum);
+		saveBlanks();
+		bankSearch.layoutBank();
+	}
+
+	private void removeBlank(int anchor)
+	{
+		Integer count = blanksBefore.get(anchor);
+		if (count == null)
+		{
+			return;
+		}
+		if (count <= 1)
+		{
+			blanksBefore.remove(anchor);
+		}
+		else
+		{
+			blanksBefore.put(anchor, count - 1);
+		}
+		saveBlanks();
+		bankSearch.layoutBank();
+	}
+
+	// Stored as "itemId:count,itemId:count" under the plugin's config group.
+	private void loadBlanks()
+	{
+		blanksBefore.clear();
+		String saved = configManager.getConfiguration(BankImprovementsConfig.GROUP, BLANKS_KEY);
+		if (saved == null || saved.isEmpty())
+		{
+			return;
+		}
+		for (String pair : saved.split(","))
+		{
+			String[] parts = pair.split(":");
+			try
+			{
+				blanksBefore.put(Integer.parseInt(parts[0]), Integer.parseInt(parts[1]));
+			}
+			catch (NumberFormatException | ArrayIndexOutOfBoundsException e)
+			{
+				log.debug("Skipping bad blank entry {}", pair);
+			}
+		}
+	}
+
+	private void saveBlanks()
+	{
+		StringBuilder sb = new StringBuilder();
+		for (Map.Entry<Integer, Integer> e : blanksBefore.entrySet())
+		{
+			if (sb.length() > 0)
+			{
+				sb.append(',');
+			}
+			sb.append(e.getKey()).append(':').append(e.getValue());
+		}
+		configManager.setConfiguration(BankImprovementsConfig.GROUP, BLANKS_KEY, sb.toString());
 	}
 
 	@Subscribe
