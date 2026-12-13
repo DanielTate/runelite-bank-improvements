@@ -3,14 +3,18 @@ package nz.tate.bankimprovements;
 import com.google.inject.Provides;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import javax.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Client;
 import net.runelite.api.ScriptID;
 import net.runelite.api.events.ScriptPostFired;
+import net.runelite.api.events.WidgetClosed;
 import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.widgets.Widget;
+import net.runelite.api.widgets.WidgetSizeMode;
 import net.runelite.api.widgets.WidgetType;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.config.ConfigManager;
@@ -38,9 +42,13 @@ public class BankImprovementsPlugin extends Plugin
 	private static final int VANILLA_COLUMNS = 8;
 	private static final int COLUMN_WIDTH = 48;
 	private static final int ROW_HEIGHT = 36;
+	private static final int SEPARATOR_MIN_WIDTH = 200;
 
 	// Keeps a little of the game view visible either side of the bank.
 	private static final int VIEW_MARGIN = 16;
+
+	private final Map<Integer, Integer> originalWidths = new HashMap<>();
+	private boolean rootPinned;
 
 	@Inject
 	private Client client;
@@ -66,7 +74,11 @@ public class BankImprovementsPlugin extends Plugin
 	@Override
 	protected void shutDown()
 	{
-		clientThread.invokeLater(() -> apply(0, true));
+		clientThread.invokeLater(() ->
+		{
+			apply(0, true);
+			restoreContainers();
+		});
 	}
 
 	@Subscribe
@@ -76,6 +88,40 @@ public class BankImprovementsPlugin extends Plugin
 		{
 			clientThread.invokeLater(() -> widen(true));
 		}
+	}
+
+	@Subscribe
+	public void onWidgetClosed(WidgetClosed event)
+	{
+		if (event.getGroupId() == InterfaceID.BANKMAIN)
+		{
+			restoreContainers();
+		}
+	}
+
+	/** Puts the game's modal area back to its own size, so other interfaces aren't affected. */
+	private void restoreContainers()
+	{
+		for (Map.Entry<Integer, Integer> e : originalWidths.entrySet())
+		{
+			Widget w = client.getWidget(e.getKey());
+			if (w != null)
+			{
+				w.setOriginalWidth(e.getValue());
+				w.revalidate();
+			}
+		}
+		originalWidths.clear();
+
+		Widget root = client.getWidget(InterfaceID.Bankmain.INFINITE);
+		if (rootPinned && root != null)
+		{
+			root.setWidthMode(WidgetSizeMode.MINUS);
+			root.setHeightMode(WidgetSizeMode.MINUS);
+			root.setOriginalWidth(0);
+			root.setOriginalHeight(0);
+		}
+		rootPinned = false;
 	}
 
 	@Subscribe
@@ -116,7 +162,9 @@ public class BankImprovementsPlugin extends Plugin
 		setWidth(client.getWidget(InterfaceID.Bankmain.TABS), TABS_WIDTH + extra);
 		setWidth(client.getWidget(InterfaceID.Bankmain.TABS_LINE0), TABS_LINE_WIDTH + extra);
 		setWidth(items, ITEMS_WIDTH + extra);
-		universe.revalidate();
+		Widget top = widenContainers(universe, UNIVERSE_WIDTH + extra);
+		revalidateTree(top);
+		log.debug("Bank widened by {} columns: universe {}px, chain {}", extraColumns, universe.getWidth(), describeChain(universe));
 
 		if (relayout)
 		{
@@ -124,14 +172,85 @@ public class BankImprovementsPlugin extends Plugin
 		}
 	}
 
+	/**
+	 * The bank sits inside the game's modal area, which is a fixed size (about 512px wide) even in
+	 * resizable mode. Widen the modal area, remembering its own width so it can be put back.
+	 *
+	 * The bank's root widget normally fills the modal area, but when revalidated on its own a
+	 * root sizes itself against the whole game window, which pushes the bank off screen. So the
+	 * root is pinned to the modal area's size instead.
+	 *
+	 * @return the widget to revalidate from
+	 */
+	private Widget widenContainers(Widget universe, int width)
+	{
+		Widget root = universe.getParent();
+		Widget modal = root == null ? null : root.getParent();
+		if (root == null || modal == null)
+		{
+			return universe;
+		}
+
+		if (modal.getWidthMode() == WidgetSizeMode.ABSOLUTE)
+		{
+			Integer original = originalWidths.computeIfAbsent(modal.getId(), id -> modal.getOriginalWidth());
+			modal.setOriginalWidth(Math.max(original, width));
+			modal.revalidate();
+		}
+
+		root.setWidthMode(WidgetSizeMode.ABSOLUTE);
+		root.setHeightMode(WidgetSizeMode.ABSOLUTE);
+		root.setOriginalWidth(modal.getWidth());
+		root.setOriginalHeight(modal.getHeight());
+		rootPinned = true;
+		return root;
+	}
+
+	/**
+	 * Recalculates a widget and everything under it, parents first, so each child sizes itself
+	 * against its parent's new width. A single revalidate only recalculates the one widget.
+	 */
+	private static void revalidateTree(Widget w)
+	{
+		w.revalidate();
+		revalidateAll(w.getStaticChildren());
+		revalidateAll(w.getDynamicChildren());
+		revalidateAll(w.getNestedChildren());
+	}
+
+	private static void revalidateAll(Widget[] children)
+	{
+		if (children != null)
+		{
+			for (Widget child : children)
+			{
+				if (child != null)
+				{
+					revalidateTree(child);
+				}
+			}
+		}
+	}
+
+	private String describeChain(Widget w)
+	{
+		StringBuilder sb = new StringBuilder();
+		for (; w != null; w = w.getParent())
+		{
+			sb.append(String.format("[%d.%d w=%d orig=%d mode=%d] ", w.getId() >>> 16, w.getId() & 0xFFFF,
+				w.getWidth(), w.getOriginalWidth(), w.getWidthMode()));
+		}
+		return sb.toString();
+	}
+
 	private int fitToView(int extraColumns)
 	{
-		Widget root = client.getWidget(InterfaceID.Bankmain.INFINITE);
-		if (root == null || root.getWidth() <= 0)
+		int viewWidth = client.getViewportWidth();
+		if (viewWidth <= 0)
 		{
 			return extraColumns;
 		}
-		int room = (root.getWidth() - VIEW_MARGIN - UNIVERSE_WIDTH) / COLUMN_WIDTH;
+		int room = (viewWidth - VIEW_MARGIN - UNIVERSE_WIDTH) / COLUMN_WIDTH;
 		return Math.max(0, Math.min(extraColumns, room));
 	}
 
@@ -227,10 +346,14 @@ public class BankImprovementsPlugin extends Plugin
 					inSection = false;
 				}
 				w.setOriginalY(w.getOriginalY() + shift);
-				if (w.getType() == WidgetType.LINE || w.getType() == WidgetType.RECTANGLE)
+				// Tab separators span the vanilla item area (they're tiled sprites, not lines), so
+				// anything that wide stretches to the new width. Small labels keep their size.
+				if (w.getOriginalWidth() >= SEPARATOR_MIN_WIDTH)
 				{
 					w.setOriginalWidth(w.getOriginalWidth() + extraWidth);
 				}
+				log.debug("Bank separator widget: type {} sprite {} x {} width {}", w.getType(), w.getSpriteId(),
+					w.getOriginalX(), w.getOriginalWidth());
 			}
 			w.revalidate();
 			newEnd = Math.max(newEnd, w.getOriginalY() + w.getOriginalHeight());

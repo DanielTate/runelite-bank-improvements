@@ -7,7 +7,8 @@ Launcher first).
 
 ## Ideas (in the order Dan gave them)
 
-1. **Wider bank window.** More item columns so less scrolling. *Built (first pass).*
+1. **Wider bank window.** More item columns so less scrolling. *Built, showing in game.*
+   - Tab separator lines stretch across the full new width so the sections look joined up.
 
 ## How the wide bank works
 
@@ -18,11 +19,13 @@ Launcher first).
 - After the bank's build script (277) runs, the items are re-flowed into the new column count.
   Tab separators (when "view all" shows them) start a new row, like vanilla.
 - On the size-check script (840, game view resize) only the widths are re-applied.
+- The bank's modal area (164.16) is only ~512px wide even in resizable, so it is widened too,
+  and the bank's root (12.0) is pinned to its size (revalidated alone, a root sizes itself to
+  the whole game window and the bank vanishes off screen). Both are put back on bank close.
 - Turning the plugin off puts the bank back to 8 columns.
 
 ## To check / open questions
 
-- Does the stone frame and the bottom button row look right when wider?
 - Clash with RuneLite's own Bank Tags layouts (they lay items out themselves).
 - Equipment pane (worn items view) and the potion store inside the bank.
 - Fixed mode: the view is too narrow to widen much, so it mostly stays vanilla.
