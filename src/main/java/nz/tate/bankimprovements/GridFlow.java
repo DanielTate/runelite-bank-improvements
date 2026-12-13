@@ -141,9 +141,9 @@ final class GridFlow
 	 * Which bank slot to drop an item on, in insert mode, so it ends up at index {@code index}
 	 * among the target tab's items.
 	 *
-	 * Insert mode puts the dragged item in the target's slot. From a higher slot that lands it
-	 * just before the target; from a lower slot everything between shifts down one, so it lands
-	 * just after the target.
+	 * Insert mode puts the dragged item just before the item it's dropped on, whichever
+	 * direction it moves (seen in game: an item dragged forward lands before the target, not
+	 * after it). So the target is the item that should end up right after the dragged one.
 	 *
 	 * @param tabSlots the target tab's item slots in order, which may include the dragged item
 	 * @param dragged the dragged item's slot
@@ -160,16 +160,12 @@ final class GridFlow
 			return NO_MOVE;
 		}
 		int k = Math.min(index, n);
-		if (k < n && dragged > others.get(k))
+		if (sameTab && tabSlots.indexOf(dragged) == k)
 		{
-			return others.get(k);
+			return NO_MOVE;
 		}
-		if (k > 0 && dragged < others.get(k - 1))
-		{
-			return others.get(k - 1);
-		}
-		// Same tab: already there. From another tab the exact spot can't be reached at the very
-		// start or end of the tab, so get as close as insert mode allows.
-		return sameTab ? NO_MOVE : others.get(Math.min(k, n - 1));
+		// The very end has no item to drop before: the nearest reachable spot is just before the
+		// last item.
+		return others.get(Math.min(k, n - 1));
 	}
 }

@@ -43,8 +43,11 @@ Launcher first).
      screen-only). The freed cell is the k-th item cell of the tab, and the drop is aimed (via
      `client.setDraggedOnWidget` on `WidgetDrag`'s release frame, as core Bank Tags does) at
      the real item that leaves the dragged item at index k in insert mode
-     (`GridFlow.dropTarget`). Needs Insert mode (varbit BANK_INSERTMODE); Swap mode cancels
-     with a chat hint. From another tab the very first/last spot can't be reached exactly.
+     (`GridFlow.dropTarget`). Insert mode puts the dragged item just BEFORE the item it's
+     dropped on, in both directions (seen in game 2026-12-14: forward drags landed one early
+     when I assumed "after"). So the target is the item that should follow it; the spot after
+     a tab's last item can't be reached exactly. Needs Insert mode (varbit BANK_INSERTMODE); Swap mode cancels
+     with a chat hint.
    - Must stay right however tabs are added, removed or reordered (Dan). OSRS renumbers tabs,
      so a tab's layout is keyed by one of its items (`itemId << 1 | untabbedFlag`): it applies
      to whichever tab holds that item, sleeps while the item is out of the bank (a placeholder

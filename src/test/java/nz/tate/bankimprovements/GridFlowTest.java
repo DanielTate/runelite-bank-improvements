@@ -126,14 +126,21 @@ public class GridFlowTest
 		assertEquals(4, GridFlow.freeCellsBefore(4, cols, blanks, 1, 2));
 	}
 
-	/** Simulates insert mode: the dragged item takes the target's slot, the rest shift. */
+	/** Simulates insert mode as seen in game: the dragged item lands just before the target. */
 	private static List<Integer> insert(List<Integer> order, int dragged, int target)
 	{
 		List<Integer> out = new ArrayList<>(order);
-		int to = out.indexOf(target);
 		out.remove(Integer.valueOf(dragged));
-		out.add(to, dragged);
+		out.add(out.indexOf(target), dragged);
 		return out;
+	}
+
+	/** Insert mode can't put an item after the last one: the very end isn't reachable. */
+	private static boolean reachable(List<Integer> tab, int dragged, int want)
+	{
+		int others = tab.contains(dragged) ? tab.size() - 1 : tab.size();
+		boolean alreadyLast = tab.indexOf(dragged) == tab.size() - 1;
+		return want < others || alreadyLast;
 	}
 
 	@Test
@@ -144,6 +151,10 @@ public class GridFlowTest
 		{
 			for (int want = 0; want < tab.size(); want++)
 			{
+				if (!reachable(tab, dragged, want))
+				{
+					continue;
+				}
 				int target = GridFlow.dropTarget(tab, dragged, want);
 				List<Integer> after = target == GridFlow.NO_MOVE ? tab : insert(tab, dragged, target);
 				assertEquals("item " + dragged + " to index " + want, want, after.indexOf(dragged));
@@ -155,22 +166,21 @@ public class GridFlowTest
 	public void dropFromAnotherTabLandsAtTheWantedIndex()
 	{
 		List<Integer> tab = Arrays.asList(10, 11, 12, 13);
-		// From a later slot (e.g. untabbed items), every index but the very end is reachable.
-		for (int want = 0; want < tab.size(); want++)
+		for (int from : new int[]{2, 30})
 		{
-			int target = GridFlow.dropTarget(tab, 30, want);
-			List<Integer> all = new ArrayList<>(tab);
-			all.add(30);
-			assertEquals(want, insert(all, 30, target).indexOf(30));
-		}
-		// From an earlier slot, every index but the very start is reachable.
-		for (int want = 1; want <= tab.size(); want++)
-		{
-			int target = GridFlow.dropTarget(tab, 2, want);
-			List<Integer> all = new ArrayList<>();
-			all.add(2);
-			all.addAll(tab);
-			assertEquals(want, insert(all, 2, target).indexOf(2) - 0);
+			for (int want = 0; want < tab.size(); want++)
+			{
+				int target = GridFlow.dropTarget(tab, from, want);
+				List<Integer> all = new ArrayList<>(tab);
+				all.add(from < 10 ? 0 : all.size(), from);
+				List<Integer> moved = insert(all, from, target);
+				moved.retainAll(new ArrayList<Integer>()
+				{{
+					addAll(tab);
+					add(from);
+				}});
+				assertEquals("from " + from + " to " + want, want, moved.indexOf(from));
+			}
 		}
 	}
 
@@ -208,6 +218,10 @@ public class GridFlowTest
 				after.add(before.get(dragged));
 				int index = GridFlow.freeCellsBefore(columns, Collections.emptySet(), after,
 					GridFlow.rowOf(blank), GridFlow.columnOf(blank));
+				if (!reachable(order, dragged, index))
+				{
+					continue;
+				}
 				int target = GridFlow.dropTarget(order, dragged, index);
 				List<Integer> moved = target == GridFlow.NO_MOVE ? order : insert(order, dragged, target);
 
