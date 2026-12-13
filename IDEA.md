@@ -33,7 +33,8 @@ Launcher first).
      the left-click.
    - Left-click a blank -> "Toggle swap" (Dan): a swap blank has a faint orange outline
      (0xff981f at opacity 120). Remove is right-click only: "Remove blank" / "Remove blank
-     row"; a column blank -> "Remove blank column" (all deprioritised, never the left-click).
+     row" / "Remove blank column" (every blank cell in that column, plus the column rule);
+     a column blank -> "Remove blank column". All deprioritised, never the left-click.
    - Drop an item on a normal blank: the item replaces it (blank gone). On a swap blank: they
      swap, the item takes the blank's cell and the swap blank takes the item's old cell, so
      every other item stays put (unit tested). Swap flag saved as code | 1<<20.

@@ -656,6 +656,7 @@ public class BankImprovementsPlugin extends Plugin
 			blank.setAction(0, "Remove blank column");
 			blank.setAction(1, null);
 			blank.setAction(2, null);
+			blank.setAction(3, null);
 			// Ops only reach a widget whose click mask allows them. DRAG_ON makes it a drop target.
 			blank.setClickMask(WidgetConfig.transmitAction(0) | WidgetConfig.DRAG_ON);
 		}
@@ -664,9 +665,11 @@ public class BankImprovementsPlugin extends Plugin
 			blank.setAction(0, "Toggle swap");
 			blank.setAction(1, "Remove blank");
 			blank.setAction(2, "Remove blank row");
+			blank.setAction(3, "Remove blank column");
 			// DRAG lets it be picked up and moved.
 			blank.setClickMask(WidgetConfig.transmitAction(0) | WidgetConfig.transmitAction(1)
-				| WidgetConfig.transmitAction(2) | WidgetConfig.DRAG | WidgetConfig.DRAG_ON);
+				| WidgetConfig.transmitAction(2) | WidgetConfig.transmitAction(3)
+				| WidgetConfig.DRAG | WidgetConfig.DRAG_ON);
 		}
 		blank.setTextColor(ref.swap ? SWAP_OUTLINE : BLANK_OUTLINE);
 		blank.setOpacity(ref.swap ? SWAP_OPACITY : 0);
@@ -703,9 +706,11 @@ public class BankImprovementsPlugin extends Plugin
 		}
 		int tab = sections.get(ref.section).tab;
 		int cell = cellCode(ref.row, ref.column);
-		if (ref.columnBlank)
+		if (ref.columnBlank || op == 4)
 		{
-			removeCodes(tab, code -> code == ref.column);
+			// "Remove blank column": the column rule and every blank cell in this column.
+			removeCodes(tab, code -> baseCode(code) == ref.column
+				|| baseCode(code) >= GridFlow.MAX_COLUMNS && GridFlow.columnOf(baseCode(code)) == ref.column);
 		}
 		else if (op == 1)
 		{
