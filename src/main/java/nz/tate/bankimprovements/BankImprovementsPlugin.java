@@ -10,14 +10,17 @@ import javax.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Client;
 import net.runelite.api.ScriptID;
+import net.runelite.api.events.ScriptCallbackEvent;
 import net.runelite.api.events.ScriptPostFired;
 import net.runelite.api.events.WidgetClosed;
 import net.runelite.api.gameval.InterfaceID;
+import net.runelite.api.gameval.VarClientID;
 import net.runelite.api.widgets.Widget;
 import net.runelite.api.widgets.WidgetSizeMode;
 import net.runelite.api.widgets.WidgetType;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.config.ConfigManager;
+import net.runelite.client.game.ItemManager;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.ConfigChanged;
 import net.runelite.client.plugins.Plugin;
@@ -58,6 +61,9 @@ public class BankImprovementsPlugin extends Plugin
 
 	@Inject
 	private BankImprovementsConfig config;
+
+	@Inject
+	private ItemManager itemManager;
 
 	@Provides
 	BankImprovementsConfig provideConfig(ConfigManager configManager)
@@ -289,14 +295,26 @@ public class BankImprovementsPlugin extends Plugin
 		{
 			return;
 		}
-		visible.sort(Comparator.comparingInt(Widget::getOriginalY).thenComparingInt(Widget::getOriginalX));
+		Comparator<Widget> bankOrder = Comparator.comparingInt(Widget::getOriginalY).thenComparingInt(Widget::getOriginalX);
+		String search = activeSearch();
+		if (search != null)
+		{
+			// Searching: best matches first, bank order between equal matches.
+			visible.sort(Comparator.comparingInt((Widget w) -> searchRank(search, w)).thenComparing(bankOrder));
+		}
+		else
+		{
+			visible.sort(bankOrder);
+		}
 
 		int firstX = Integer.MAX_VALUE;
+		int firstY = Integer.MAX_VALUE;
 		for (Widget w : visible)
 		{
 			if (isItem(w))
 			{
 				firstX = Math.min(firstX, w.getOriginalX());
+				firstY = Math.min(firstY, w.getOriginalY());
 			}
 		}
 		if (firstX == Integer.MAX_VALUE)
@@ -324,7 +342,8 @@ public class BankImprovementsPlugin extends Plugin
 			{
 				if (!inSection)
 				{
-					rowY = w.getOriginalY() + shift;
+					// Sorted search results start from the top row, not the best match's old row.
+					rowY = search != null ? firstY : w.getOriginalY() + shift;
 					column = 0;
 					inSection = true;
 				}
@@ -367,6 +386,62 @@ public class BankImprovementsPlugin extends Plugin
 		// Redraw the scrollbar for the new height, outside the script that is running now.
 		clientThread.invokeLater(() ->
 			client.runScript(ScriptID.UPDATE_SCROLLBAR, InterfaceID.Bankmain.SCROLLBAR, InterfaceID.Bankmain.ITEMS, scrollY));
+	}
+
+	@Subscribe
+	public void onScriptCallbackEvent(ScriptCallbackEvent event)
+	{
+		if (!"bankSearchFilter".equals(event.getEventName()) || !config.fuzzySearch())
+		{
+			return;
+		}
+		// The bank's search script asks once per item: item id on top of the int stack, the
+		// search text on top of the object stack, and the slot below the id is set to 1 to match.
+		int[] intStack = client.getIntStack();
+		int intStackSize = client.getIntStackSize();
+		Object[] objectStack = client.getObjectStack();
+		String search = (String) objectStack[client.getObjectStackSize() - 1];
+		if (isFuzzable(search) && FuzzyMatcher.matches(search, itemName(intStack[intStackSize - 1])))
+		{
+			intStack[intStackSize - 2] = 1;
+		}
+	}
+
+	/** The bank search being shown, or null when the bank isn't showing search results. */
+	private String activeSearch()
+	{
+		if (!config.fuzzySearch())
+		{
+			return null;
+		}
+		Widget title = client.getWidget(InterfaceID.Bankmain.TITLE);
+		if (title == null || title.getText() == null || !title.getText().startsWith("Showing items:"))
+		{
+			return null;
+		}
+		String search = client.getVarcStrValue(VarClientID.MESLAYERINPUT);
+		return isFuzzable(search) ? search : null;
+	}
+
+	// Leaves "tag:" and other prefixed searches from other plugins alone.
+	private static boolean isFuzzable(String search)
+	{
+		return search != null && !search.isBlank() && search.indexOf(':') < 0;
+	}
+
+	private int searchRank(String search, Widget w)
+	{
+		if (!isItem(w))
+		{
+			return -1;
+		}
+		int score = FuzzyMatcher.score(search, itemName(w.getItemId()));
+		return score == FuzzyMatcher.NO_MATCH ? Integer.MAX_VALUE : score;
+	}
+
+	private String itemName(int itemId)
+	{
+		return itemManager.getItemComposition(itemManager.canonicalize(itemId)).getName();
 	}
 
 	private static boolean isItem(Widget w)

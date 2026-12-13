@@ -22,4 +22,16 @@ public interface BankImprovementsConfig extends Config
 	{
 		return 4;
 	}
+
+	@ConfigItem(
+		keyName = "fuzzySearch",
+		name = "Fuzzy search",
+		description = "Bank search allows typos, e.g. \"gom\" finds Ghommal's hilt."
+			+ " Best matches are shown first. Searches under 3 letters stay exact.",
+		position = 2
+	)
+	default boolean fuzzySearch()
+	{
+		return true;
+	}
 }

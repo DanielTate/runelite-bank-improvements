@@ -10,6 +10,15 @@ Launcher first).
 1. **Wider bank window.** More item columns so less scrolling. *Built, showing in game.*
    - Tab separator lines stretch across the full new width so the sections look joined up.
 
+2. **Fuzzy search.** Typing "gom" finds Ghommal's hilt. Better matches come first. *Built.*
+   - Each search word may be 1 typo off the start of a name word (2 typos for 8+ letters);
+     missing, extra, wrong or swapped letters all count. Names run together too
+     ("dragonbones"). Under 3 letters stays exact. Apostrophes ignored.
+   - Order: name starts with search, then search anywhere in name, then whole-word starts
+     with fewest typos first; bank order breaks ties.
+   - Hooks RuneLite's `bankSearchFilter` callback (same as core Bank plugin). Searches with
+     a `:` (e.g. `tag:`) are left alone. Config toggle "Fuzzy search", on by default.
+
 ## How the wide bank works
 
 - Config "Extra columns" (default 4, so 12 columns). Capped so the bank never grows wider than
