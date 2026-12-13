@@ -30,10 +30,15 @@ Launcher first).
      blank -> "Remove blank row" takes a row's worth off that spot.
    - "Add blank" -> "Column": a per-tab rule (Dan's pick over one-off blanks). That column
      stays empty in every row of the tab, new rows included; items flow around it.
-     Right-click a column blank -> "Remove blank column". Config key
-     `bankimprovements.blankColumns`, entries `tab:column`. Tab 0 = untabbed items, or the
-     whole "view all" when it has no separators. In "view all" with separators, sections are
-     the non-empty tabs 1-9 in order (varbits BANK_TAB_1..9), then untabbed last.
+     Right-click a column blank -> "Remove blank column".
+   - Must stay right however tabs are added, removed or reordered (Dan). OSRS renumbers tabs,
+     so a column rule belongs to the item it was added on, not a tab number: it applies to
+     whichever tab holds that item, and sleeps while the item is out of the bank (a
+     placeholder keeps it). Config key `bankimprovements.blankColumnRules`, `itemId:column`.
+   - An item's tab comes from its slot in the bank item container (InventoryID.BANK): tab 1's
+     items first, then tab 2's... (counts in varbits BANK_TAB_1..9), untabbed last. Never
+     from the order sections are drawn in (that was off by one).
+   - No columns in search results or in "view all" without separators (tabs run together).
      A tab never gets every column blanked; columns past the current width are ignored.
    - "Add blank" -> "Block 3x5": a block of blanks (width x rows, settings "Blank block
      width/height", default 3x5) with its top-left at the item. Each block row is `width`

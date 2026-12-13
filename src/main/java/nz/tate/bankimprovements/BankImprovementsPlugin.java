@@ -14,6 +14,8 @@ import javax.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.ChatMessageType;
 import net.runelite.api.Client;
+import net.runelite.api.Item;
+import net.runelite.api.ItemContainer;
 import net.runelite.api.Menu;
 import net.runelite.api.MenuAction;
 import net.runelite.api.MenuEntry;
@@ -24,6 +26,7 @@ import net.runelite.api.events.ScriptPostFired;
 import net.runelite.api.events.WidgetClosed;
 import net.runelite.api.events.WidgetDrag;
 import net.runelite.api.gameval.InterfaceID;
+import net.runelite.api.gameval.InventoryID;
 import net.runelite.api.gameval.VarClientID;
 import net.runelite.api.gameval.VarbitID;
 import net.runelite.api.widgets.JavaScriptCallback;
@@ -78,8 +81,10 @@ public class BankImprovementsPlugin extends Plugin
 	private final Map<Integer, Integer> blankCounts = new HashMap<>();
 	private final List<Widget> blankWidgets = new ArrayList<>();
 	private final Map<Widget, Integer> blankSlots = new HashMap<>();
-	private static final String COLUMNS_KEY = "blankColumns";
-	// Blank columns: per bank tab (0 = untabbed / view all), the columns kept empty in every row.
+	private static final String COLUMNS_KEY = "blankColumnRules";
+	// Blank columns: per item (canonical id), the columns kept empty in every row of the tab
+	// that item is in.
+	private Map<Integer, Integer> layoutSlots = new HashMap<>();
 	private final Map<Integer, Set<Integer>> blankColumns = new HashMap<>();
 	// Where each item landed in the last layout (by child index), for the right-click options.
 	private final Map<Integer, ItemCell> itemCells = new HashMap<>();
@@ -453,7 +458,9 @@ public class BankImprovementsPlugin extends Plugin
 		}
 		int bottomPadding = Math.max(0, items.getScrollHeight() - originalEnd);
 
-		List<Integer> sectionTabs = sectionTabs(visible, search);
+		int currentTab = client.getVarbitValue(VarbitID.BANK_CURRENTTAB);
+		layoutSlots = bankSlots();
+		boolean splitByTab = currentTab == 0 && search == null && hasSeparators(visible);
 		layoutColumns = columns;
 		itemCells.clear();
 		sectionCells.clear();
@@ -491,8 +498,11 @@ public class BankImprovementsPlugin extends Plugin
 							column = 0;
 							inSection = true;
 							section++;
-							tab = sectionTabs.get(Math.min(section, sectionTabs.size() - 1));
-							ruleColumns = search == null ? usableColumns(tab, columns) : Collections.emptySet();
+							tab = splitByTab ? tabOfSlot(layoutSlots.getOrDefault(anchor, w.getIndex())) : currentTab;
+							// Columns are per tab: none in search results, or in "view all" without
+							// separators, where tabs run together.
+							ruleColumns = search == null && (splitByTab || currentTab != 0)
+								? usableColumns(tab, columns) : Collections.emptySet();
 							sectionCells.add(new ArrayList<>());
 							sectionWidths.add(columns - ruleColumns.size());
 						}
@@ -646,16 +656,20 @@ public class BankImprovementsPlugin extends Plugin
 		}
 		if (isColumnKey(key))
 		{
+			// Remove that column from every rule whose item is in this tab.
 			int code = -key - 1;
-			Set<Integer> rule = blankColumns.get(code / 64);
-			if (rule != null)
+			int tab = code / 64;
+			int column = code % 64;
+			Map<Integer, Integer> slots = bankSlots();
+			blankColumns.entrySet().removeIf(rule ->
 			{
-				rule.remove(code % 64);
-				if (rule.isEmpty())
+				Integer slot = slots.get(rule.getKey());
+				if (slot != null && tabOfSlot(slot) == tab)
 				{
-					blankColumns.remove(code / 64);
+					rule.getValue().remove(column);
 				}
-			}
+				return rule.getValue().isEmpty();
+			});
 		}
 		else
 		{
@@ -718,48 +732,76 @@ public class BankImprovementsPlugin extends Plugin
 		return key < 0;
 	}
 
-	/**
-	 * Which bank tab each section of the item container belongs to. A single tab view is one
-	 * section. "View all" with separators shows the non-empty tabs 1-9 in order, then the
-	 * untabbed items (tab 0) last. Without separators it is one flow, keyed as tab 0.
-	 */
-	private List<Integer> sectionTabs(List<Widget> visible, String search)
+	/** Bank slot of each item (canonical id), from the bank's own item container. */
+	private Map<Integer, Integer> bankSlots()
 	{
-		int current = client.getVarbitValue(VarbitID.BANK_CURRENTTAB);
-		boolean separated = false;
+		Map<Integer, Integer> slots = new HashMap<>();
+		ItemContainer bank = client.getItemContainer(InventoryID.BANK);
+		if (bank == null)
+		{
+			return slots;
+		}
+		Item[] contents = bank.getItems();
+		for (int slot = 0; slot < contents.length; slot++)
+		{
+			if (contents[slot].getId() > 0)
+			{
+				slots.putIfAbsent(itemManager.canonicalize(contents[slot].getId()), slot);
+			}
+		}
+		return slots;
+	}
+
+	/** "View all" draws a separator line between tabs, unless the player turned them off. */
+	private static boolean hasSeparators(List<Widget> visible)
+	{
 		for (Widget w : visible)
 		{
 			if (!isItem(w) && w.getType() != WidgetType.RECTANGLE)
 			{
-				separated = true;
-				break;
+				return true;
 			}
 		}
-		List<Integer> tabs = new ArrayList<>();
-		if (current == 0 && separated && search == null)
+		return false;
+	}
+
+	/**
+	 * The tab a bank slot belongs to. The bank keeps tab 1's items first, then tab 2's and so on
+	 * (counts in varbits BANK_TAB_1..9), with untabbed items (tab 0) last. An item widget's
+	 * index is its bank slot, so this doesn't depend on the order sections are drawn in.
+	 */
+	private int tabOfSlot(int slot)
+	{
+		int start = 0;
+		for (int t = 0; t < TAB_COUNT_VARBITS.length; t++)
 		{
-			for (int t = 0; t < TAB_COUNT_VARBITS.length; t++)
+			start += client.getVarbitValue(TAB_COUNT_VARBITS[t]);
+			if (slot < start)
 			{
-				if (client.getVarbitValue(TAB_COUNT_VARBITS[t]) > 0)
-				{
-					tabs.add(t + 1);
-				}
+				return t + 1;
 			}
 		}
-		tabs.add(current);
-		return tabs;
+		return 0;
 	}
 
 	/** The tab's blank columns that fit the current width, never all of them. */
 	private Set<Integer> usableColumns(int tab, int columns)
 	{
-		Set<Integer> rule = blankColumns.getOrDefault(tab, Collections.emptySet());
 		Set<Integer> usable = new HashSet<>();
-		for (int c : rule)
+		for (Map.Entry<Integer, Set<Integer>> rule : blankColumns.entrySet())
 		{
-			if (c < columns)
+			Integer slot = layoutSlots.get(rule.getKey());
+			if (slot == null || tabOfSlot(slot) != tab)
 			{
-				usable.add(c);
+				// Its item isn't in the bank, or is in another tab.
+				continue;
+			}
+			for (int c : rule.getValue())
+			{
+				if (c < columns)
+				{
+					usable.add(c);
+				}
 			}
 		}
 		return usable.size() < columns ? usable : Collections.emptySet();
@@ -793,7 +835,7 @@ public class BankImprovementsPlugin extends Plugin
 			sides.createMenuEntry(0)
 				.setOption("Column")
 				.setType(MenuAction.RUNELITE)
-				.onClick(e -> addBlankColumn(cell.tab, cell.column));
+				.onClick(e -> addBlankColumn(cell.anchor, cell.column));
 			int bw = config.blockWidth();
 			int bh = config.blockHeight();
 			sides.createMenuEntry(0)
@@ -978,9 +1020,14 @@ public class BankImprovementsPlugin extends Plugin
 		return items.getChild(index);
 	}
 
-	private void addBlankColumn(int tab, int column)
+	/**
+	 * Column rules belong to an item, not a tab number: OSRS renumbers tabs when one is removed
+	 * or they are reordered, but the item stays put. The column applies to whichever tab holds
+	 * the item, and sleeps while the item is out of the bank.
+	 */
+	private void addBlankColumn(int anchor, int column)
 	{
-		blankColumns.computeIfAbsent(tab, t -> new HashSet<>()).add(column);
+		blankColumns.computeIfAbsent(anchor, t -> new HashSet<>()).add(column);
 		saveBlanks();
 		bankSearch.layoutBank();
 	}
