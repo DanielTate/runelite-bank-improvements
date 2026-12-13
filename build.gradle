@@ -38,8 +38,9 @@ tasks.register('run', JavaExec) {
 	classpath = sourceSets.test.runtimeClasspath
 	mainClass = pluginMainClass
 
-	// No -ea: the GPU plugin has an assert that fails now and then while drawing models, and
-	// with assertions on it kills the game thread. The release client runs without them.
+	// Assertions on (RuneLite requires them for dev), except in the GPU plugin: one of its asserts
+	// fails now and then while drawing models and kills the game thread. Release runs without them.
+	jvmArgs "-ea", "-da:net.runelite.client.plugins.gpu..."
 	args "--developer-mode", "--debug"
 }
 
