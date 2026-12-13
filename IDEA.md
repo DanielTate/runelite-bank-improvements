@@ -23,13 +23,17 @@ Launcher first).
 
    - Small gap (6px) above search results so the first row isn't against the tab line.
 3. **Blank spaces** to organise items. Cosmetic only: not items, don't use bank slots. *Built.*
-   - Right-click an item -> "Add blank before" (bottom of the menu, never the left-click).
-     Right-click a blank -> "Remove blank". (Dan's pick over row breaks and free dragging.)
-   - Stored per item (canonical id) as a count of blanks before it, so blanks move with the
-     item when it's rearranged. Saved in config key `bankimprovements.blanks`.
+   - Right-click an item -> "Add blank" -> "Before" / "After" (submenu; the entry sits at the
+     bottom of the menu, never the left-click). Right-click a blank -> "Remove blank".
+   - Blanks can be dragged: dropping one on an item moves it to just before that item.
+   - Stored per item (canonical id) and side as a count, so blanks move with the item when
+     it's rearranged. Config key `bankimprovements.blankSlots`, entries `slotKey:count` where
+     slotKey = itemId << 1 | after.
+   - Look: faint outline in the bank's line colour (0x3e3a30) so a blank reads as an empty
+     slot and is visible while dragging.
    - Shown in tab views and "view all"; hidden during search.
-   - Blanks are our own widgets in the item container, created once and reused; recreated if
-     the bank replaces its children.
+   - Blanks are our own widgets in the item container (click mask: op 1 + DRAG), created
+     once and reused; recreated if the bank replaces its children.
 
 ## How the wide bank works
 

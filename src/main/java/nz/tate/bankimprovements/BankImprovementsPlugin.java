@@ -9,7 +9,9 @@ import java.util.Map;
 import javax.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Client;
+import net.runelite.api.Menu;
 import net.runelite.api.MenuAction;
+import net.runelite.api.MenuEntry;
 import net.runelite.api.ScriptID;
 import net.runelite.api.events.MenuEntryAdded;
 import net.runelite.api.events.ScriptCallbackEvent;
@@ -19,6 +21,7 @@ import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.gameval.VarClientID;
 import net.runelite.api.widgets.JavaScriptCallback;
 import net.runelite.api.widgets.Widget;
+import net.runelite.api.widgets.WidgetConfig;
 import net.runelite.api.widgets.WidgetSizeMode;
 import net.runelite.api.widgets.WidgetType;
 import net.runelite.client.callback.ClientThread;
@@ -62,11 +65,12 @@ public class BankImprovementsPlugin extends Plugin
 	private final Map<Integer, Integer> originalWidths = new HashMap<>();
 	private boolean rootPinned;
 	private final List<Widget> hiddenForSearch = new ArrayList<>();
-	private static final String BLANKS_KEY = "blanks";
-	// Blank spaces: how many sit before each item (canonical id), so they move with the item.
-	private final Map<Integer, Integer> blanksBefore = new HashMap<>();
+	private static final String BLANKS_KEY = "blankSlots";
+	private static final int BLANK_OUTLINE = 0x3e3a30;
+	// Blank spaces: how many sit before and after each item (see slotKey), so they move with it.
+	private final Map<Integer, Integer> blankCounts = new HashMap<>();
 	private final List<Widget> blankWidgets = new ArrayList<>();
-	private final Map<Widget, Integer> blankAnchors = new HashMap<>();
+	private final Map<Widget, Integer> blankSlots = new HashMap<>();
 
 	@Inject
 	private Client client;
@@ -111,7 +115,7 @@ public class BankImprovementsPlugin extends Plugin
 				blank.setHidden(true);
 			}
 			blankWidgets.clear();
-			blankAnchors.clear();
+			blankSlots.clear();
 		});
 	}
 
@@ -338,7 +342,7 @@ public class BankImprovementsPlugin extends Plugin
 		List<Widget> visible = new ArrayList<>();
 		for (Widget child : children)
 		{
-			if (child == null || child.isSelfHidden() || blankAnchors.containsKey(child))
+			if (child == null || child.isSelfHidden() || blankSlots.containsKey(child))
 			{
 				continue;
 			}
@@ -401,9 +405,10 @@ public class BankImprovementsPlugin extends Plugin
 			{
 				int anchor = itemManager.canonicalize(w.getItemId());
 				// Blanks are kept out of search results: they're for organising tabs.
-				int blanks = search == null ? blanksBefore.getOrDefault(anchor, 0) : 0;
+				int before = search == null ? blankCounts.getOrDefault(slotKey(anchor, false), 0) : 0;
+				int after = search == null ? blankCounts.getOrDefault(slotKey(anchor, true), 0) : 0;
 				int originalY = w.getOriginalY();
-				for (int cell = 0; cell <= blanks; cell++)
+				for (int cell = 0; cell <= before + after; cell++)
 				{
 					if (!inSection)
 					{
@@ -418,14 +423,14 @@ public class BankImprovementsPlugin extends Plugin
 						column = 0;
 					}
 					int x = firstX + column * COLUMN_WIDTH;
-					if (cell < blanks)
-					{
-						placeBlank(items, blanksUsed++, anchor, x, rowY, w);
-					}
-					else
+					if (cell == before)
 					{
 						w.setOriginalX(x);
 						w.setOriginalY(rowY);
+					}
+					else
+					{
+						placeBlank(items, blanksUsed++, slotKey(anchor, cell > before), x, rowY, w);
 					}
 					column++;
 				}
@@ -473,22 +478,17 @@ public class BankImprovementsPlugin extends Plugin
 	}
 
 	/**
-	 * Shows blank number {@code index} at a cell, sized like the item after it. Blank widgets are
+	 * Shows blank number {@code index} at a cell, sized like the item beside it. Blank widgets are
 	 * our own children of the item container, created once and reused on every rebuild.
 	 */
-	private void placeBlank(Widget items, int index, int anchor, int x, int y, Widget item)
+	private void placeBlank(Widget items, int index, int slot, int x, int y, Widget item)
 	{
 		Widget blank = index < blankWidgets.size() ? blankWidgets.get(index) : null;
 		if (blank == null || items.getChild(blank.getIndex()) != blank)
 		{
 			// First use, or the bank threw its children away: make a fresh one.
-			blankAnchors.remove(blank);
-			blank = items.createChild(WidgetType.GRAPHIC);
-			blank.setName("<col=ff9040>Blank</col>");
-			blank.setAction(0, "Remove blank");
-			blank.setHasListener(true);
-			Widget self = blank;
-			blank.setOnOpListener((JavaScriptCallback) event -> removeBlank(blankAnchors.getOrDefault(self, -1)));
+			blankSlots.remove(blank);
+			blank = createBlank(items);
 			if (index < blankWidgets.size())
 			{
 				blankWidgets.set(index, blank);
@@ -498,13 +498,58 @@ public class BankImprovementsPlugin extends Plugin
 				blankWidgets.add(blank);
 			}
 		}
-		blankAnchors.put(blank, anchor);
+		blankSlots.put(blank, slot);
 		blank.setOriginalX(x);
 		blank.setOriginalY(y);
 		blank.setOriginalWidth(item.getOriginalWidth());
 		blank.setOriginalHeight(item.getOriginalHeight());
 		blank.setHidden(false);
 		blank.revalidate();
+	}
+
+	private Widget createBlank(Widget items)
+	{
+		// A faint outline in the bank's own line colour, so a blank reads as an empty slot and
+		// can be seen while dragging.
+		Widget blank = items.createChild(WidgetType.RECTANGLE);
+		blank.setTextColor(BLANK_OUTLINE);
+		blank.setFilled(false);
+		blank.setName("<col=ff9040>Blank</col>");
+		blank.setAction(0, "Remove blank");
+		// Ops only reach a widget whose click mask allows them; DRAG lets it be picked up.
+		blank.setClickMask(WidgetConfig.transmitAction(0) | WidgetConfig.DRAG);
+		blank.setDragParent(items);
+		blank.setHasListener(true);
+		Widget self = blank;
+		blank.setOnOpListener((JavaScriptCallback) event -> removeBlank(blankSlots.getOrDefault(self, -1)));
+		blank.setOnDragCompleteListener((JavaScriptCallback) event -> dropBlank(self));
+		return blank;
+	}
+
+	/** A blank dropped on an item moves to just before that item. */
+	private void dropBlank(Widget blank)
+	{
+		Integer from = blankSlots.get(blank);
+		Widget target = client.getDraggedOnWidget();
+		if (from == null || target == null || target.getParentId() != InterfaceID.Bankmain.ITEMS || !isItem(target))
+		{
+			bankSearch.layoutBank();
+			return;
+		}
+		int to = slotKey(itemManager.canonicalize(target.getItemId()), false);
+		if (to != from)
+		{
+			changeBlanks(from, -1);
+			changeBlanks(to, 1);
+			saveBlanks();
+		}
+		bankSearch.layoutBank();
+	}
+
+	// One key per item and side: canonical item id, and whether the blanks sit after it.
+	private static int slotKey(int itemId, boolean after)
+	{
+		return itemId << 1 | (after ? 1 : 0);
 	}
 
 	@Subscribe
@@ -524,43 +569,52 @@ public class BankImprovementsPlugin extends Plugin
 			return;
 		}
 		int anchor = itemManager.canonicalize(item.getItemId());
-		client.getMenu().createMenuEntry(1)
-			.setOption("Add blank before")
+		MenuEntry addBlank = client.getMenu().createMenuEntry(1)
+			.setOption("Add blank")
 			.setTarget(event.getTarget())
+			.setType(MenuAction.RUNELITE);
+		Menu sides = addBlank.createSubMenu();
+		sides.createMenuEntry(0)
+			.setOption("After")
 			.setType(MenuAction.RUNELITE)
-			.onClick(e -> addBlank(anchor));
+			.onClick(e -> addBlank(slotKey(anchor, true)));
+		sides.createMenuEntry(0)
+			.setOption("Before")
+			.setType(MenuAction.RUNELITE)
+			.onClick(e -> addBlank(slotKey(anchor, false)));
 	}
 
-	private void addBlank(int anchor)
+	private void addBlank(int slot)
 	{
-		blanksBefore.merge(anchor, 1, Integer::sum);
+		changeBlanks(slot, 1);
 		saveBlanks();
 		bankSearch.layoutBank();
 	}
 
-	private void removeBlank(int anchor)
+	private void removeBlank(int slot)
 	{
-		Integer count = blanksBefore.get(anchor);
-		if (count == null)
+		changeBlanks(slot, -1);
+		saveBlanks();
+		bankSearch.layoutBank();
+	}
+
+	private void changeBlanks(int slot, int by)
+	{
+		int count = blankCounts.getOrDefault(slot, 0) + by;
+		if (count > 0)
 		{
-			return;
-		}
-		if (count <= 1)
-		{
-			blanksBefore.remove(anchor);
+			blankCounts.put(slot, count);
 		}
 		else
 		{
-			blanksBefore.put(anchor, count - 1);
+			blankCounts.remove(slot);
 		}
-		saveBlanks();
-		bankSearch.layoutBank();
 	}
 
-	// Stored as "itemId:count,itemId:count" under the plugin's config group.
+	// Stored as "slotKey:count,slotKey:count" under the plugin's config group.
 	private void loadBlanks()
 	{
-		blanksBefore.clear();
+		blankCounts.clear();
 		String saved = configManager.getConfiguration(BankImprovementsConfig.GROUP, BLANKS_KEY);
 		if (saved == null || saved.isEmpty())
 		{
@@ -571,7 +625,7 @@ public class BankImprovementsPlugin extends Plugin
 			String[] parts = pair.split(":");
 			try
 			{
-				blanksBefore.put(Integer.parseInt(parts[0]), Integer.parseInt(parts[1]));
+				blankCounts.put(Integer.parseInt(parts[0]), Integer.parseInt(parts[1]));
 			}
 			catch (NumberFormatException | ArrayIndexOutOfBoundsException e)
 			{
@@ -583,7 +637,7 @@ public class BankImprovementsPlugin extends Plugin
 	private void saveBlanks()
 	{
 		StringBuilder sb = new StringBuilder();
-		for (Map.Entry<Integer, Integer> e : blanksBefore.entrySet())
+		for (Map.Entry<Integer, Integer> e : blankCounts.entrySet())
 		{
 			if (sb.length() > 0)
 			{
