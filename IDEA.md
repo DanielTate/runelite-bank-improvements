@@ -25,6 +25,16 @@ Launcher first).
 3. **Blank spaces** to organise items. Cosmetic only: not items, don't use bank slots. *Built.*
    - Right-click an item -> "Add blank" -> "Before" / "After" (submenu; the entry sits at the
      bottom of the menu, never the left-click). Right-click a blank -> "Remove blank".
+   - "Add blank" -> "Row above": a full row of blanks above the item's row (blanks before
+     the row's first item, row size = columns less the tab's blank columns). Right-click a
+     blank -> "Remove blank row" takes a row's worth off that spot.
+   - "Add blank" -> "Column": a per-tab rule (Dan's pick over one-off blanks). That column
+     stays empty in every row of the tab, new rows included; items flow around it.
+     Right-click a column blank -> "Remove blank column". Config key
+     `bankimprovements.blankColumns`, entries `tab:column`. Tab 0 = untabbed items, or the
+     whole "view all" when it has no separators. In "view all" with separators, sections are
+     the non-empty tabs 1-9 in order (varbits BANK_TAB_1..9), then untabbed last.
+     A tab never gets every column blanked; columns past the current width are ignored.
    - Blanks can be dragged: dropping one on an item moves it to just before that item.
    - Stored per item (canonical id) and side as a count, so blanks move with the item when
      it's rearranged. Config key `bankimprovements.blankSlots`, entries `slotKey:count` where
