@@ -38,7 +38,8 @@ tasks.register('run', JavaExec) {
 	classpath = sourceSets.test.runtimeClasspath
 	mainClass = pluginMainClass
 
-	jvmArgs "-ea"
+	// No -ea: the GPU plugin has an assert that fails now and then while drawing models, and
+	// with assertions on it kills the game thread. The release client runs without them.
 	args "--developer-mode", "--debug"
 }
 
