@@ -45,7 +45,10 @@ public class BankImprovementsPlugin extends Plugin
 	private static final int VANILLA_COLUMNS = 8;
 	private static final int COLUMN_WIDTH = 48;
 	private static final int ROW_HEIGHT = 36;
-	private static final int SEPARATOR_MIN_WIDTH = 200;
+	// Vanilla: items start at x 51; a row of 8 ends at 423 (12px short of 8 x 48), and the tab
+	// separator line is 374 wide (10px short).
+	private static final int ROW_GAP = 12;
+	private static final int SEPARATOR_INSET = 10;
 
 	// Keeps a little of the game view visible either side of the bank.
 	private static final int VIEW_MARGIN = 16;
@@ -174,7 +177,7 @@ public class BankImprovementsPlugin extends Plugin
 
 		if (relayout)
 		{
-			layoutItems(items, VANILLA_COLUMNS + extraColumns, extra);
+			layoutItems(items, VANILLA_COLUMNS + extraColumns);
 		}
 	}
 
@@ -275,7 +278,7 @@ public class BankImprovementsPlugin extends Plugin
 	 * Anything in the item container that isn't an item (tab separator lines and their labels)
 	 * ends the current section: the next item starts a new row, keeping the vanilla gap.
 	 */
-	private void layoutItems(Widget items, int columns, int extraWidth)
+	private void layoutItems(Widget items, int columns)
 	{
 		Widget[] children = items.getDynamicChildren();
 		if (children == null || children.length == 0)
@@ -359,20 +362,30 @@ public class BankImprovementsPlugin extends Plugin
 			}
 			else
 			{
+				int rowEnd = firstX + columns * COLUMN_WIDTH - ROW_GAP;
+				if (inSection && w.getType() == WidgetType.RECTANGLE && w.getOriginalY() == lastOriginalRowY)
+				{
+					// Fills the empty slots after a tab's last item: move it to follow the new last
+					// item and run to the new row end. The section carries on after it.
+					int x = firstX + column * COLUMN_WIDTH;
+					w.setOriginalX(x);
+					w.setOriginalY(rowY);
+					w.setOriginalWidth(Math.max(0, rowEnd - x));
+					w.revalidate();
+					continue;
+				}
 				if (inSection)
 				{
-					shift = (rowY + ROW_HEIGHT) - (lastOriginalRowY + ROW_HEIGHT);
+					shift = rowY - lastOriginalRowY;
 					inSection = false;
 				}
 				w.setOriginalY(w.getOriginalY() + shift);
-				// Tab separators span the vanilla item area (they're tiled sprites, not lines), so
-				// anything that wide stretches to the new width. Small labels keep their size.
-				if (w.getOriginalWidth() >= SEPARATOR_MIN_WIDTH)
+				if (w.getType() == WidgetType.GRAPHIC)
 				{
-					w.setOriginalWidth(w.getOriginalWidth() + extraWidth);
+					// Tab separator line (a tiled sprite). The bank reuses these without resetting
+					// their width, so set it from the column count rather than adding to it.
+					w.setOriginalWidth(columns * COLUMN_WIDTH - SEPARATOR_INSET);
 				}
-				log.debug("Bank separator widget: type {} sprite {} x {} width {}", w.getType(), w.getSpriteId(),
-					w.getOriginalX(), w.getOriginalWidth());
 			}
 			w.revalidate();
 			newEnd = Math.max(newEnd, w.getOriginalY() + w.getOriginalHeight());

@@ -27,6 +27,10 @@ Launcher first).
   stretches or is anchored, per the cache layout of interface 12.
 - After the bank's build script (277) runs, the items are re-flowed into the new column count.
   Tab separators (when "view all" shows them) start a new row, like vanilla.
+- In "view all", each tab section ends with a filler rectangle over its empty slots
+  (`x + width` = row end, vanilla 423). It is moved to follow the new last item and stretched
+  to the new row end. Separator lines (sprite 897, vanilla 374 wide) are set to
+  `columns * 48 - 10`: the bank reuses them without resetting width, so never add to it.
 - On the size-check script (840, game view resize) only the widths are re-applied.
 - The bank's modal area (164.16) is only ~512px wide even in resizable, so it is widened too,
   and the bank's root (12.0) is pinned to its size (revalidated alone, a root sizes itself to
