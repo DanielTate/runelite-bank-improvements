@@ -48,6 +48,8 @@ public class BankImprovementsPlugin extends Plugin
 	// Vanilla: items start at x 51; a row of 8 ends at 423 (12px short of 8 x 48), and the tab
 	// separator line is 374 wide (10px short).
 	private static final int ROW_GAP = 12;
+	// Space between the tab bar line and the first row of search results.
+	private static final int SEARCH_TOP_GAP = 6;
 	private static final int SEPARATOR_INSET = 10;
 
 	// Keeps a little of the game view visible either side of the bank.
@@ -372,7 +374,7 @@ public class BankImprovementsPlugin extends Plugin
 				if (!inSection)
 				{
 					// Sorted search results start from the top row, not the best match's old row.
-					rowY = search != null ? firstY : w.getOriginalY() + shift;
+					rowY = search != null ? firstY + SEARCH_TOP_GAP : w.getOriginalY() + shift;
 					column = 0;
 					inSection = true;
 				}
