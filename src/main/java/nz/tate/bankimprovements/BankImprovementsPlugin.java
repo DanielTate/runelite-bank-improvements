@@ -20,6 +20,8 @@ import net.runelite.api.Menu;
 import net.runelite.api.MenuAction;
 import net.runelite.api.MenuEntry;
 import net.runelite.api.ScriptID;
+import net.runelite.api.events.BeforeRender;
+import net.runelite.api.events.CommandExecuted;
 import net.runelite.api.events.MenuEntryAdded;
 import net.runelite.api.events.ScriptCallbackEvent;
 import net.runelite.api.events.ScriptPostFired;
@@ -611,6 +613,8 @@ public class BankImprovementsPlugin extends Plugin
 			}
 		}
 
+		checkPending(items);
+
 		// Only update what was laid out: widgets hidden for a search keep their memory.
 		for (Widget w : visible)
 		{
@@ -671,8 +675,11 @@ public class BankImprovementsPlugin extends Plugin
 				| WidgetConfig.transmitAction(2) | WidgetConfig.transmitAction(3)
 				| WidgetConfig.DRAG | WidgetConfig.DRAG_ON);
 		}
-		blank.setTextColor(ref.swap ? SWAP_OUTLINE : BLANK_OUTLINE);
-		blank.setOpacity(ref.swap ? SWAP_OPACITY : 0);
+		styleBlank(blank, ref);
+		if (blank == highlighted)
+		{
+			highlighted = null;
+		}
 		blank.setOriginalX(x);
 		blank.setOriginalY(y);
 		blank.setOriginalWidth(item.getOriginalWidth());
@@ -706,6 +713,8 @@ public class BankImprovementsPlugin extends Plugin
 		}
 		int tab = sections.get(ref.section).tab;
 		int cell = cellCode(ref.row, ref.column);
+		record("CLICK op " + op + " on " + (ref.columnBlank ? "column" : ref.swap ? "swap" : "normal")
+			+ " blank r" + ref.row + " c" + ref.column + " in tab " + tab);
 		if (ref.columnBlank || op == 4)
 		{
 			// "Remove blank column": the column rule and every blank cell in this column.
@@ -738,6 +747,9 @@ public class BankImprovementsPlugin extends Plugin
 		BlankRef ref = blankRefs.get(blank);
 		Widget target = client.getDraggedOnWidget();
 		ItemCell at = target == null ? null : itemCells.get(target.getIndex());
+		record("BLANK DRAG from " + (ref == null ? "?" : "r" + ref.row + " c" + ref.column) + " onto "
+			+ (target == null ? "nothing" : isItem(target) ? name(target.getItemId()) : "non-item")
+			+ (at == null ? "" : " at r" + at.row + " c" + at.column));
 		if (ref != null && !ref.columnBlank && target != null && target.getParentId() == InterfaceID.Bankmain.ITEMS
 			&& isItem(target) && at != null && sections.get(at.section).editable)
 		{
@@ -944,6 +956,7 @@ public class BankImprovementsPlugin extends Plugin
 
 	private void addAndRelayout(int tab, Widget item, Set<Integer> codes)
 	{
+		record("ADD blanks " + describeCodes(codes) + " in tab " + tab + " from " + name(item.getItemId()));
 		addCodes(tab, item, codes);
 		saveLayouts();
 		bankSearch.layoutBank();
@@ -995,6 +1008,13 @@ public class BankImprovementsPlugin extends Plugin
 		Widget dragged = client.getDraggedWidget();
 		Widget target = client.getDraggedOnWidget();
 		BlankRef ref = target == null ? null : blankRefs.get(target);
+		if (dragged != null && dragged.getParentId() == InterfaceID.Bankmain.ITEMS && isItem(dragged) && ref == null)
+		{
+			ItemCell at = target == null ? null : itemCells.get(target.getIndex());
+			record("ITEM DRAG " + name(dragged.getItemId()) + " (slot " + dragged.getIndex() + ") onto "
+				+ (target == null ? "nothing" : isItem(target) ? name(target.getItemId()) + " (slot " + target.getIndex() + ")"
+				+ (at == null ? "" : " at r" + at.row + " c" + at.column) : "non-item"));
+		}
 		if (dragged == null || ref == null || dragged.getParentId() != InterfaceID.Bankmain.ITEMS || !isItem(dragged))
 		{
 			return;
@@ -1049,10 +1069,168 @@ public class BankImprovementsPlugin extends Plugin
 
 		int index = GridFlow.freeCellsBefore(layoutColumns, section.columns, cells, ref.row, ref.column);
 		int target = GridFlow.dropTarget(section.slots, dragged.getIndex(), index);
+		record(String.format("DROP %s (slot %d, cell %s, section %s) onto %s blank r%d c%d in tab %d (section %d)."
+				+ " Wanted index %d among %d slots %s. Aim: %s",
+			name(dragged.getItemId()), dragged.getIndex(), from == null ? "?" : "r" + from.row + " c" + from.column,
+			from == null ? "?" : String.valueOf(from.section), ref.swap ? "SWAP" : "normal", ref.row, ref.column,
+			section.tab, ref.section, index, section.slots.size(), section.slots,
+			target == GridFlow.NO_MOVE ? "no move" : "slot " + target + " " + name(items.getChild(target).getItemId())));
+		record("Grid before drop:\n" + dumpSection(ref.section));
+		pendingCheck = new int[]{itemManager.canonicalize(dragged.getItemId()), ref.row, ref.column, section.tab, 3};
 		// No move needed: the item is already that index once the blank is gone.
 		client.setDraggedOnWidget(target == GridFlow.NO_MOVE ? null : items.getChild(target));
 		if (target == GridFlow.NO_MOVE)
 		{
+			bankSearch.layoutBank();
+		}
+	}
+
+	// Drop-zone highlight: the blank under a dragged item gets a soft light fill.
+	private static final int DROP_FILL = 0xffffff;
+	private static final int DROP_OPACITY = 200;
+	private Widget highlighted;
+
+	@Subscribe
+	public void onBeforeRender(BeforeRender event)
+	{
+		Widget over = null;
+		if (client.isDraggingWidget())
+		{
+			Widget dragged = client.getDraggedWidget();
+			Widget target = client.getDraggedOnWidget();
+			if (dragged != null && dragged != target && blankRefs.containsKey(target))
+			{
+				over = target;
+			}
+		}
+		if (over == highlighted)
+		{
+			return;
+		}
+		if (highlighted != null)
+		{
+			styleBlank(highlighted, blankRefs.get(highlighted));
+		}
+		if (over != null)
+		{
+			over.setFilled(true);
+			over.setTextColor(DROP_FILL);
+			over.setOpacity(DROP_OPACITY);
+		}
+		highlighted = over;
+	}
+
+	private void styleBlank(Widget blank, BlankRef ref)
+	{
+		boolean swap = ref != null && ref.swap;
+		blank.setFilled(false);
+		blank.setTextColor(swap ? SWAP_OUTLINE : BLANK_OUTLINE);
+		blank.setOpacity(swap ? SWAP_OPACITY : 0);
+	}
+
+	// Debug recorder: blank actions, drops and their results go to the client log with a
+	// [BANKDBG] prefix, so a bad layout can be traced from the actions that led to it.
+	private int[] pendingCheck;
+
+	private void record(String message)
+	{
+		log.info("[BANKDBG] {}", message);
+	}
+
+	private String name(int itemId)
+	{
+		return itemName(itemId);
+	}
+
+	private static String describeCodes(Set<Integer> codes)
+	{
+		StringBuilder sb = new StringBuilder();
+		for (int code : codes)
+		{
+			int base = baseCode(code);
+			sb.append(base < GridFlow.MAX_COLUMNS ? "col" + base
+				: "r" + (base / GridFlow.MAX_COLUMNS - 1) + "c" + (base % GridFlow.MAX_COLUMNS))
+				.append(base != code ? "(swap) " : " ");
+		}
+		return sb.toString().trim();
+	}
+
+	/** The section as text: [  ] blank, [S ] swap blank, [| ] blank column, else item name. */
+	private String dumpSection(int sectionIndex)
+	{
+		Section section = sections.get(sectionIndex);
+		Widget items = client.getWidget(InterfaceID.Bankmain.ITEMS);
+		Map<Integer, String> labels = new HashMap<>();
+		int maxRow = 0;
+		for (Map.Entry<Integer, ItemCell> e : itemCells.entrySet())
+		{
+			ItemCell c = e.getValue();
+			if (c.section != sectionIndex || items == null)
+			{
+				continue;
+			}
+			String n = name(items.getChild(e.getKey()).getItemId());
+			labels.put(GridFlow.cell(c.row, c.column), (n + "        ").substring(0, 8));
+			maxRow = Math.max(maxRow, c.row);
+		}
+		for (int cell : section.cells)
+		{
+			maxRow = Math.max(maxRow, GridFlow.rowOf(cell));
+		}
+		StringBuilder sb = new StringBuilder("tab " + section.tab + " columns " + section.columns + "\n");
+		for (int r = 0; r <= maxRow; r++)
+		{
+			sb.append(String.format("r%-2d ", r));
+			for (int c = 0; c < layoutColumns; c++)
+			{
+				int cell = GridFlow.cell(r, c);
+				String label = section.columns.contains(c) ? "|       "
+					: section.swapCells.contains(cell) ? "SWAP    "
+					: section.cells.contains(cell) ? "........"
+					: labels.getOrDefault(cell, "        ");
+				sb.append('[').append(label).append(']');
+			}
+			sb.append('\n');
+		}
+		return sb.toString();
+	}
+
+	/** After a drop, says where the item really ended up, for the next few layouts. */
+	private void checkPending(Widget items)
+	{
+		if (pendingCheck == null)
+		{
+			return;
+		}
+		int item = pendingCheck[0];
+		for (Map.Entry<Integer, ItemCell> e : itemCells.entrySet())
+		{
+			Widget w = items.getChild(e.getKey());
+			if (w != null && itemManager.canonicalize(w.getItemId()) == item)
+			{
+				ItemCell c = e.getValue();
+				boolean ok = c.row == pendingCheck[1] && c.column == pendingCheck[2] && sections.get(c.section).tab == pendingCheck[3];
+				record(String.format("RESULT %s now at r%d c%d tab %d (slot %d), wanted r%d c%d tab %d: %s",
+					name(w.getItemId()), c.row, c.column, sections.get(c.section).tab, e.getKey(),
+					pendingCheck[1], pendingCheck[2], pendingCheck[3], ok ? "OK" : "WRONG"));
+				record("Grid now:\n" + dumpSection(c.section));
+				break;
+			}
+		}
+		if (--pendingCheck[4] <= 0)
+		{
+			pendingCheck = null;
+		}
+	}
+
+	@Subscribe
+	public void onCommandExecuted(CommandExecuted event)
+	{
+		if ("clearblanks".equalsIgnoreCase(event.getCommand()))
+		{
+			layouts.clear();
+			saveLayouts();
+			record("CLEAR all blanks");
 			bankSearch.layoutBank();
 		}
 	}

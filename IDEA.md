@@ -58,7 +58,11 @@ Launcher first).
      then tab 2's... (counts in varbits BANK_TAB_1..9), untabbed last. Never from the order
      sections are drawn in (that was off by one).
    - No blanks in search results or in "view all" without separators (tabs run together).
-   - Look: faint outline in the bank's line colour (0x3e3a30).
+   - Look: faint outline in the bank's line colour (0x3e3a30). While dragging an item, the
+     blank under the cursor gets a soft light fill (white, opacity 200) as a drop-zone cue.
+   - Debugging: every blank action, item drag and drop is logged with a `[BANKDBG]` prefix
+     (grid before, wanted index, aimed slot, then RESULT OK/WRONG + grid after). `::clearblanks`
+     in chat clears every blank.
 
 ## How the wide bank works
 
