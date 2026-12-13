@@ -174,6 +174,56 @@ public class GridFlowTest
 		}
 	}
 
+	/** Cell of each item, by item, after laying out {@code order}. */
+	private static java.util.Map<Integer, Integer> cellsByItem(List<Integer> order, int columns, Set<Integer> blanks)
+	{
+		java.util.Map<Integer, Integer> out = new java.util.HashMap<>();
+		List<int[]> cells = itemCells(GridFlow.flow(columns, order.size(), Collections.emptySet(), blanks));
+		for (int i = 0; i < order.size(); i++)
+		{
+			out.put(order.get(i), GridFlow.cell(cells.get(i)[0], cells.get(i)[1]));
+		}
+		return out;
+	}
+
+	@Test
+	public void swapBlankKeepsEveryOtherItemInPlace()
+	{
+		int columns = 5;
+		List<Integer> order = new ArrayList<>();
+		for (int i = 0; i < 17; i++)
+		{
+			order.add(100 + i);
+		}
+		Set<Integer> blanks = cells(0, 2, 1, 4, 2, 0, 3, 3);
+		java.util.Map<Integer, Integer> before = cellsByItem(order, columns, blanks);
+
+		for (int blank : new ArrayList<>(blanks))
+		{
+			for (int dragged : order)
+			{
+				// The item goes to the blank's cell, the blank to the item's old cell.
+				Set<Integer> after = new HashSet<>(blanks);
+				after.remove(blank);
+				after.add(before.get(dragged));
+				int index = GridFlow.freeCellsBefore(columns, Collections.emptySet(), after,
+					GridFlow.rowOf(blank), GridFlow.columnOf(blank));
+				int target = GridFlow.dropTarget(order, dragged, index);
+				List<Integer> moved = target == GridFlow.NO_MOVE ? order : insert(order, dragged, target);
+
+				java.util.Map<Integer, Integer> now = cellsByItem(moved, columns, after);
+				assertEquals("dragged item lands on the blank", blank, (int) now.get(dragged));
+				for (int other : order)
+				{
+					if (other != dragged)
+					{
+						assertEquals("item " + other + " stays put", before.get(other), now.get(other));
+					}
+				}
+			}
+		}
+	}
+
 	private static void assertArrayEqual(int[] expected, int[] actual)
 	{
 		assertEquals(Arrays.toString(expected), Arrays.toString(actual));

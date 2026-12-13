@@ -76,6 +76,11 @@ public class BankImprovementsPlugin extends Plugin
 	private boolean rootPinned;
 	private final List<Widget> hiddenForSearch = new ArrayList<>();
 	private static final int BLANK_OUTLINE = 0x3e3a30;
+	// A swap blank: the bank's orange, mostly transparent, so it reads as marked but stays quiet.
+	private static final int SWAP_OUTLINE = 0xff981f;
+	private static final int SWAP_OPACITY = 120;
+	// Added to a cell's code when it's a swap blank: dropping an item on it swaps the two.
+	private static final int SWAP_FLAG = 1 << 20;
 
 	// Blank layouts, each a set of grid codes: a blank cell is (row + 1) * 64 + column, a blank
 	// column is just its column. Keyed by an item id << 1, plus 1 when made for the untabbed
@@ -109,14 +114,16 @@ public class BankImprovementsPlugin extends Plugin
 		final boolean editable;
 		final Set<Integer> columns;
 		final Set<Integer> cells;
+		final Set<Integer> swapCells;
 		final List<Integer> slots = new ArrayList<>();
 
-		Section(int tab, boolean editable, Set<Integer> columns, Set<Integer> cells)
+		Section(int tab, boolean editable, Set<Integer> columns, Set<Integer> cells, Set<Integer> swapCells)
 		{
 			this.tab = tab;
 			this.editable = editable;
 			this.columns = columns;
 			this.cells = cells;
+			this.swapCells = swapCells;
 		}
 	}
 
@@ -140,13 +147,15 @@ public class BankImprovementsPlugin extends Plugin
 		final int row;
 		final int column;
 		final boolean columnBlank;
+		final boolean swap;
 
-		BlankRef(int section, int row, int column, boolean columnBlank)
+		BlankRef(int section, int row, int column, boolean columnBlank, boolean swap)
 		{
 			this.section = section;
 			this.row = row;
 			this.column = column;
 			this.columnBlank = columnBlank;
+			this.swap = swap;
 		}
 	}
 
@@ -538,11 +547,12 @@ public class BankImprovementsPlugin extends Plugin
 			int tab = splitByTab ? tabOfSlot(first.getIndex()) : currentTab;
 			Set<Integer> cols = new HashSet<>();
 			Set<Integer> cells = new HashSet<>();
+			Set<Integer> swapCells = new HashSet<>();
 			if (editable)
 			{
-				layoutFor(tab, cols, cells);
+				layoutFor(tab, cols, cells, swapCells);
 			}
-			Section section = new Section(tab, editable, cols, cells);
+			Section section = new Section(tab, editable, cols, cells, swapCells);
 			int sectionIndex = sections.size();
 			sections.add(section);
 
@@ -557,7 +567,8 @@ public class BankImprovementsPlugin extends Plugin
 				lastRow = Math.max(lastRow, slot.row);
 				if (slot.blank)
 				{
-					placeBlank(items, blanksUsed++, new BlankRef(sectionIndex, slot.row, slot.column, slot.columnBlank),
+					placeBlank(items, blanksUsed++, new BlankRef(sectionIndex, slot.row, slot.column, slot.columnBlank,
+						swapCells.contains(GridFlow.cell(slot.row, slot.column))),
 						x, y, first);
 					continue;
 				}
@@ -639,21 +650,26 @@ public class BankImprovementsPlugin extends Plugin
 			}
 		}
 		blankRefs.put(blank, ref);
+		// "Remove" options are deprioritised in onMenuEntryAdded, so they're never the left-click.
 		if (ref.columnBlank)
 		{
 			blank.setAction(0, "Remove blank column");
 			blank.setAction(1, null);
+			blank.setAction(2, null);
 			// Ops only reach a widget whose click mask allows them. DRAG_ON makes it a drop target.
 			blank.setClickMask(WidgetConfig.transmitAction(0) | WidgetConfig.DRAG_ON);
 		}
 		else
 		{
-			blank.setAction(0, "Remove blank");
-			blank.setAction(1, "Remove blank row");
+			blank.setAction(0, "Toggle swap");
+			blank.setAction(1, "Remove blank");
+			blank.setAction(2, "Remove blank row");
 			// DRAG lets it be picked up and moved.
 			blank.setClickMask(WidgetConfig.transmitAction(0) | WidgetConfig.transmitAction(1)
-				| WidgetConfig.DRAG | WidgetConfig.DRAG_ON);
+				| WidgetConfig.transmitAction(2) | WidgetConfig.DRAG | WidgetConfig.DRAG_ON);
 		}
+		blank.setTextColor(ref.swap ? SWAP_OUTLINE : BLANK_OUTLINE);
+		blank.setOpacity(ref.swap ? SWAP_OPACITY : 0);
 		blank.setOriginalX(x);
 		blank.setOriginalY(y);
 		blank.setOriginalWidth(item.getOriginalWidth());
@@ -686,18 +702,26 @@ public class BankImprovementsPlugin extends Plugin
 			return;
 		}
 		int tab = sections.get(ref.section).tab;
+		int cell = cellCode(ref.row, ref.column);
 		if (ref.columnBlank)
 		{
 			removeCodes(tab, code -> code == ref.column);
 		}
-		else if (op == 2)
+		else if (op == 1)
+		{
+			// "Toggle swap": the same cell, the other kind of blank.
+			removeCodes(tab, code -> baseCode(code) == cell);
+			addCodes(tab, null, Collections.singleton(ref.swap ? cell : cell | SWAP_FLAG));
+		}
+		else if (op == 3)
 		{
 			// "Remove blank row": every blank cell in this row of the tab.
-			removeCodes(tab, code -> code >= GridFlow.MAX_COLUMNS && GridFlow.rowOf(code) - 1 == ref.row);
+			removeCodes(tab, code -> baseCode(code) >= GridFlow.MAX_COLUMNS
+				&& GridFlow.rowOf(baseCode(code)) - 1 == ref.row);
 		}
 		else
 		{
-			removeCodes(tab, code -> code == cellCode(ref.row, ref.column));
+			removeCodes(tab, code -> baseCode(code) == cell);
 		}
 		saveLayouts();
 		bankSearch.layoutBank();
@@ -712,8 +736,10 @@ public class BankImprovementsPlugin extends Plugin
 		if (ref != null && !ref.columnBlank && target != null && target.getParentId() == InterfaceID.Bankmain.ITEMS
 			&& isItem(target) && at != null && sections.get(at.section).editable)
 		{
-			removeCodes(sections.get(ref.section).tab, code -> code == cellCode(ref.row, ref.column));
-			addCodes(sections.get(at.section).tab, target, Collections.singleton(cellCode(at.row, at.column)));
+			int from = cellCode(ref.row, ref.column);
+			int to = cellCode(at.row, at.column);
+			removeCodes(sections.get(ref.section).tab, code -> baseCode(code) == from);
+			addCodes(sections.get(at.section).tab, target, Collections.singleton(ref.swap ? to | SWAP_FLAG : to));
 			saveLayouts();
 		}
 		bankSearch.layoutBank();
@@ -724,8 +750,13 @@ public class BankImprovementsPlugin extends Plugin
 		return (row + 1) * GridFlow.MAX_COLUMNS + column;
 	}
 
+	private static int baseCode(int code)
+	{
+		return code & ~SWAP_FLAG;
+	}
+
 	/** Splits the layouts that belong to {@code tab} into its blank columns and blank cells. */
-	private void layoutFor(int tab, Set<Integer> columns, Set<Integer> cells)
+	private void layoutFor(int tab, Set<Integer> columns, Set<Integer> cells, Set<Integer> swapCells)
 	{
 		for (Map.Entry<Integer, Set<Integer>> layout : layouts.entrySet())
 		{
@@ -735,13 +766,17 @@ public class BankImprovementsPlugin extends Plugin
 			}
 			for (int code : layout.getValue())
 			{
-				if (code < GridFlow.MAX_COLUMNS)
+				int base = baseCode(code);
+				if (base < GridFlow.MAX_COLUMNS)
 				{
-					columns.add(code);
+					columns.add(base);
+					continue;
 				}
-				else
+				int cell = GridFlow.cell(base / GridFlow.MAX_COLUMNS - 1, base % GridFlow.MAX_COLUMNS);
+				cells.add(cell);
+				if (base != code)
 				{
-					cells.add(GridFlow.cell(code / GridFlow.MAX_COLUMNS - 1, code % GridFlow.MAX_COLUMNS));
+					swapCells.add(cell);
 				}
 			}
 		}
@@ -776,6 +811,10 @@ public class BankImprovementsPlugin extends Plugin
 		}
 		if (key == null)
 		{
+			if (item == null)
+			{
+				return;
+			}
 			key = itemManager.canonicalize(item.getItemId()) << 1 | (tab == 0 ? 1 : 0);
 		}
 		layouts.computeIfAbsent(key, k -> new HashSet<>()).addAll(codes);
@@ -848,6 +887,12 @@ public class BankImprovementsPlugin extends Plugin
 	@Subscribe
 	public void onMenuEntryAdded(MenuEntryAdded event)
 	{
+		if (event.getActionParam1() == InterfaceID.Bankmain.ITEMS && event.getOption().startsWith("Remove blank"))
+		{
+			// Removing is right-click only: left-click on a blank toggles swap instead.
+			event.getMenuEntry().setDeprioritized(true);
+			return;
+		}
 		// One extra option per bank item, added alongside its Examine entry and placed at the
 		// bottom of the menu so it never becomes the left-click.
 		if (event.getActionParam1() != InterfaceID.Bankmain.ITEMS || !"Examine".equals(event.getOption()))
@@ -980,11 +1025,23 @@ public class BankImprovementsPlugin extends Plugin
 		}
 
 		int code = cellCode(ref.row, ref.column);
-		removeCodes(section.tab, c -> c == code);
-		saveLayouts();
-
+		removeCodes(section.tab, c -> baseCode(c) == code);
 		Set<Integer> cells = new HashSet<>(section.cells);
 		cells.remove(GridFlow.cell(ref.row, ref.column));
+
+		// A swap blank goes to the item's old cell, so nothing else moves.
+		ItemCell from = itemCells.get(dragged.getIndex());
+		if (ref.swap && from != null && sections.get(from.section).editable)
+		{
+			addCodes(sections.get(from.section).tab, dragged,
+				Collections.singleton(cellCode(from.row, from.column) | SWAP_FLAG));
+			if (from.section == ref.section)
+			{
+				cells.add(GridFlow.cell(from.row, from.column));
+			}
+		}
+		saveLayouts();
+
 		int index = GridFlow.freeCellsBefore(layoutColumns, section.columns, cells, ref.row, ref.column);
 		int target = GridFlow.dropTarget(section.slots, dragged.getIndex(), index);
 		// No move needed: the item is already that index once the blank is gone.
