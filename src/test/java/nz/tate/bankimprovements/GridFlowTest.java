@@ -126,21 +126,40 @@ public class GridFlowTest
 		assertEquals(4, GridFlow.freeCellsBefore(4, cols, blanks, 1, 2));
 	}
 
-	/** Simulates insert mode as seen in game: the dragged item lands just before the target. */
+	/**
+	 * Simulates insert mode as recorded in game: the dragged item takes the target's slot and
+	 * the items between shift (slot 132 dropped on 135 ended in 135, the target in 134).
+	 */
 	private static List<Integer> insert(List<Integer> order, int dragged, int target)
 	{
 		List<Integer> out = new ArrayList<>(order);
+		int to = out.indexOf(target);
 		out.remove(Integer.valueOf(dragged));
-		out.add(out.indexOf(target), dragged);
+		out.add(to, dragged);
 		return out;
 	}
 
-	/** Insert mode can't put an item after the last one: the very end isn't reachable. */
+	/** Within a tab every index is reachable. */
 	private static boolean reachable(List<Integer> tab, int dragged, int want)
 	{
-		int others = tab.contains(dragged) ? tab.size() - 1 : tab.size();
-		boolean alreadyLast = tab.indexOf(dragged) == tab.size() - 1;
-		return want < others || alreadyLast;
+		return true;
+	}
+
+	@Test
+	public void recordedBootsMove()
+	{
+		// Recorded: tab slots 94..219, boots in slot 132 wanted at index 40. Aimed at slot 135,
+		// the game put the boots in slot 135 (index 41, one late). The simulator must agree...
+		List<Integer> tab = new ArrayList<>();
+		for (int slot = 94; slot <= 219; slot++)
+		{
+			tab.add(slot);
+		}
+		assertEquals(41, insert(tab, 132, 135).indexOf(132));
+		// ...and the right aim is slot 134, which lands them at index 40.
+		int target = GridFlow.dropTarget(tab, 132, 40);
+		assertEquals(134, target);
+		assertEquals(40, insert(tab, 132, target).indexOf(132));
 	}
 
 	@Test
@@ -166,21 +185,22 @@ public class GridFlowTest
 	public void dropFromAnotherTabLandsAtTheWantedIndex()
 	{
 		List<Integer> tab = Arrays.asList(10, 11, 12, 13);
-		for (int from : new int[]{2, 30})
+		// From a later slot (e.g. untabbed items), every index but the very end is reachable.
+		for (int want = 0; want < tab.size(); want++)
 		{
-			for (int want = 0; want < tab.size(); want++)
-			{
-				int target = GridFlow.dropTarget(tab, from, want);
-				List<Integer> all = new ArrayList<>(tab);
-				all.add(from < 10 ? 0 : all.size(), from);
-				List<Integer> moved = insert(all, from, target);
-				moved.retainAll(new ArrayList<Integer>()
-				{{
-					addAll(tab);
-					add(from);
-				}});
-				assertEquals("from " + from + " to " + want, want, moved.indexOf(from));
-			}
+			int target = GridFlow.dropTarget(tab, 30, want);
+			List<Integer> all = new ArrayList<>(tab);
+			all.add(30);
+			assertEquals(want, insert(all, 30, target).indexOf(30));
+		}
+		// From an earlier slot, every index but the very start is reachable.
+		for (int want = 1; want <= tab.size(); want++)
+		{
+			int target = GridFlow.dropTarget(tab, 2, want);
+			List<Integer> all = new ArrayList<>();
+			all.add(2);
+			all.addAll(tab);
+			assertEquals(want, insert(all, 2, target).indexOf(2));
 		}
 	}
 
