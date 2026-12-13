@@ -16,6 +16,8 @@ Launcher first).
      ("dragonbones"). Under 3 letters stays exact. Apostrophes ignored.
    - Order: name starts with search, then search anywhere in name, then whole-word starts
      with fewest typos first; bank order breaks ties.
+   - While searching, tab headers, separator lines and empty-slot fillers are hidden: results
+     are one best-first list, so per-tab headers would sit in the wrong place.
    - Hooks RuneLite's `bankSearchFilter` callback (same as core Bank plugin). Searches with
      a `:` (e.g. `tag:`) are left alone. Config toggle "Fuzzy search", on by default.
 

@@ -55,6 +55,7 @@ public class BankImprovementsPlugin extends Plugin
 
 	private final Map<Integer, Integer> originalWidths = new HashMap<>();
 	private boolean rootPinned;
+	private final List<Widget> hiddenForSearch = new ArrayList<>();
 
 	@Inject
 	private Client client;
@@ -121,6 +122,12 @@ public class BankImprovementsPlugin extends Plugin
 			}
 		}
 		originalWidths.clear();
+
+		for (Widget w : hiddenForSearch)
+		{
+			w.setHidden(false);
+		}
+		hiddenForSearch.clear();
 
 		Widget root = client.getWidget(InterfaceID.Bankmain.INFINITE);
 		if (rootPinned && root != null)
@@ -286,20 +293,39 @@ public class BankImprovementsPlugin extends Plugin
 			return;
 		}
 
+		String search = activeSearch();
+
+		// Search results are one best-first list, so tab headers, separator lines and empty-slot
+		// fillers are hidden while searching and shown again once the search is cleared.
+		if (search == null)
+		{
+			for (Widget w : hiddenForSearch)
+			{
+				w.setHidden(false);
+			}
+			hiddenForSearch.clear();
+		}
+
 		List<Widget> visible = new ArrayList<>();
 		for (Widget child : children)
 		{
-			if (child != null && !child.isSelfHidden())
+			if (child == null || child.isSelfHidden())
 			{
-				visible.add(child);
+				continue;
 			}
+			if (search != null && !isItem(child))
+			{
+				child.setHidden(true);
+				hiddenForSearch.add(child);
+				continue;
+			}
+			visible.add(child);
 		}
 		if (visible.isEmpty())
 		{
 			return;
 		}
 		Comparator<Widget> bankOrder = Comparator.comparingInt(Widget::getOriginalY).thenComparingInt(Widget::getOriginalX);
-		String search = activeSearch();
 		if (search != null)
 		{
 			// Searching: best matches first, bank order between equal matches.
