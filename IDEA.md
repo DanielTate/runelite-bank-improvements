@@ -57,6 +57,10 @@ Launcher first).
   (`x + width` = row end, vanilla 423). It is moved to follow the new last item and stretched
   to the new row end. Separator lines (sprite 897, vanilla 374 wide) are set to
   `columns * 48 - 10`: the bank reuses them without resetting width, so never add to it.
+- The bank does NOT always reset widget positions on rebuild. Reading positions straight
+  off the widgets made blanks/columns compound every rebuild (huge shift). So each laid-out
+  widget's bank position is remembered with ours; if a widget is still where we put it, its
+  remembered bank position is used.
 - On the size-check script (840, game view resize) only the widths are re-applied.
 - The bank's modal area (164.16) is only ~512px wide even in resizable, so it is widened too,
   and the bank's root (12.0) is pinned to its size (revalidated alone, a root sizes itself to

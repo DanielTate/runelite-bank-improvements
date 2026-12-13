@@ -9,6 +9,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.ToIntFunction;
 import javax.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Client;
@@ -81,6 +82,8 @@ public class BankImprovementsPlugin extends Plugin
 	// Where each item landed in the last layout (by child index), for the right-click options.
 	private final Map<Integer, ItemCell> itemCells = new HashMap<>();
 	private int layoutColumns = VANILLA_COLUMNS;
+	// Per item-container child index: {bank x, bank y, our x, our y} from the last layout.
+	private final Map<Integer, int[]> layoutMemory = new HashMap<>();
 
 	private static final int[] TAB_COUNT_VARBITS = {
 		VarbitID.BANK_TAB_1, VarbitID.BANK_TAB_2, VarbitID.BANK_TAB_3, VarbitID.BANK_TAB_4, VarbitID.BANK_TAB_5,
@@ -389,7 +392,22 @@ public class BankImprovementsPlugin extends Plugin
 		{
 			return;
 		}
-		Comparator<Widget> bankOrder = Comparator.comparingInt(Widget::getOriginalY).thenComparingInt(Widget::getOriginalX);
+		// The bank doesn't always reset positions it already set, so a widget still where this
+		// plugin put it is read at the position the bank gave it, not ours. Otherwise every
+		// rebuild would apply blanks and columns on top of the last layout.
+		Map<Integer, int[]> bankPos = new HashMap<>();
+		for (Widget w : visible)
+		{
+			int[] memory = layoutMemory.get(w.getIndex());
+			boolean ours = memory != null && w.getOriginalX() == memory[2] && w.getOriginalY() == memory[3];
+			bankPos.put(w.getIndex(), ours
+				? new int[]{memory[0], memory[1]}
+				: new int[]{w.getOriginalX(), w.getOriginalY()});
+		}
+		ToIntFunction<Widget> bankX = w -> bankPos.get(w.getIndex())[0];
+		ToIntFunction<Widget> bankY = w -> bankPos.get(w.getIndex())[1];
+
+		Comparator<Widget> bankOrder = Comparator.comparingInt(bankY).thenComparingInt(bankX);
 		if (search != null)
 		{
 			// Searching: best matches first, bank order between equal matches.
@@ -406,8 +424,8 @@ public class BankImprovementsPlugin extends Plugin
 		{
 			if (isItem(w))
 			{
-				firstX = Math.min(firstX, w.getOriginalX());
-				firstY = Math.min(firstY, w.getOriginalY());
+				firstX = Math.min(firstX, bankX.applyAsInt(w));
+				firstY = Math.min(firstY, bankY.applyAsInt(w));
 			}
 		}
 		if (firstX == Integer.MAX_VALUE)
@@ -418,7 +436,7 @@ public class BankImprovementsPlugin extends Plugin
 		int originalEnd = 0;
 		for (Widget w : visible)
 		{
-			originalEnd = Math.max(originalEnd, w.getOriginalY() + w.getOriginalHeight());
+			originalEnd = Math.max(originalEnd, bankY.applyAsInt(w) + w.getOriginalHeight());
 		}
 		int bottomPadding = Math.max(0, items.getScrollHeight() - originalEnd);
 
@@ -445,7 +463,7 @@ public class BankImprovementsPlugin extends Plugin
 				// Blanks are kept out of search results: they're for organising tabs.
 				int before = search == null ? blankCounts.getOrDefault(slotKey(anchor, false), 0) : 0;
 				int after = search == null ? blankCounts.getOrDefault(slotKey(anchor, true), 0) : 0;
-				int originalY = w.getOriginalY();
+				int originalY = bankY.applyAsInt(w);
 				for (int cell = 0; cell <= before + after; cell++)
 				{
 					// Find the next free cell, filling blank columns on the way.
@@ -491,7 +509,7 @@ public class BankImprovementsPlugin extends Plugin
 			else
 			{
 				int rowEnd = firstX + columns * COLUMN_WIDTH - ROW_GAP;
-				if (inSection && w.getType() == WidgetType.RECTANGLE && w.getOriginalY() == lastOriginalRowY)
+				if (inSection && w.getType() == WidgetType.RECTANGLE && bankY.applyAsInt(w) == lastOriginalRowY)
 				{
 					// Fills the empty slots after a tab's last item: move it to follow the new last
 					// item and run to the new row end. The section carries on after it.
@@ -507,7 +525,7 @@ public class BankImprovementsPlugin extends Plugin
 					shift = rowY - lastOriginalRowY;
 					inSection = false;
 				}
-				w.setOriginalY(w.getOriginalY() + shift);
+				w.setOriginalY(bankY.applyAsInt(w) + shift);
 				if (w.getType() == WidgetType.GRAPHIC)
 				{
 					// Tab separator line (a tiled sprite). The bank reuses these without resetting
@@ -517,6 +535,13 @@ public class BankImprovementsPlugin extends Plugin
 			}
 			w.revalidate();
 			newEnd = Math.max(newEnd, w.getOriginalY() + w.getOriginalHeight());
+		}
+
+		// Only update what was laid out: widgets hidden for a search keep their memory.
+		for (Widget w : visible)
+		{
+			int[] bank = bankPos.get(w.getIndex());
+			layoutMemory.put(w.getIndex(), new int[]{bank[0], bank[1], w.getOriginalX(), w.getOriginalY()});
 		}
 
 		int scrollHeight = Math.max(newEnd + bottomPadding, items.getHeight());
