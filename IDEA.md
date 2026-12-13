@@ -23,43 +23,34 @@ Launcher first).
 
    - Small gap (6px) above search results so the first row isn't against the tab line.
 3. **Blank spaces** to organise items. Cosmetic only: not items, don't use bank slots. *Built.*
-   - Right-click an item -> "Add blank" -> "Before" / "After" (submenu; the entry sits at the
-     bottom of the menu, never the left-click). Right-click a blank -> "Remove blank".
-   - "Add blank" -> "Row above": a full row of blanks above the item's row (blanks before
-     the row's first item, row size = columns less the tab's blank columns). Right-click a
-     blank -> "Remove blank row" takes a row's worth off that spot.
-   - "Add blank" -> "Column": a per-tab rule (Dan's pick over one-off blanks). That column
-     stays empty in every row of the tab, new rows included; items flow around it.
-     Right-click a column blank -> "Remove blank column".
+   - **Model: fixed grid cells** (Dan's pick, 2026-12-14, after item-tied blanks let a 3x5
+     block come apart). Each tab has blank cells (row, column) and blank columns; items fill
+     the free cells in reading order. Adding/removing/moving items never moves a blank.
+     Grid logic is in `GridFlow` (pure, unit tested).
+   - Right-click an item -> "Add blank" -> Before (the item's cell) / After (next free cell)
+     / Row above (the item's row) / Column (every row of the tab) / Block WxH (top-left at
+     the item; settings "Blank block width/height", default 3x5). Bottom of the menu, never
+     the left-click.
+   - Right-click a blank -> "Remove blank" / "Remove blank row"; a column blank ->
+     "Remove blank column".
+   - Drag a blank onto an item: the blank takes that item's cell.
+   - Drop an item on a blank: the item really moves there and the blank goes (Dan's pick over
+     screen-only). The freed cell is the k-th item cell of the tab, and the drop is aimed (via
+     `client.setDraggedOnWidget` on `WidgetDrag`'s release frame, as core Bank Tags does) at
+     the real item that leaves the dragged item at index k in insert mode
+     (`GridFlow.dropTarget`). Needs Insert mode (varbit BANK_INSERTMODE); Swap mode cancels
+     with a chat hint. From another tab the very first/last spot can't be reached exactly.
    - Must stay right however tabs are added, removed or reordered (Dan). OSRS renumbers tabs,
-     so a column rule belongs to the item it was added on, not a tab number: it applies to
-     whichever tab holds that item, and sleeps while the item is out of the bank (a
-     placeholder keeps it). Config key `bankimprovements.blankColumnRules`, `itemId:column`.
-   - An item's tab comes from its slot in the bank item container (InventoryID.BANK): tab 1's
-     items first, then tab 2's... (counts in varbits BANK_TAB_1..9), untabbed last. Never
-     from the order sections are drawn in (that was off by one).
-   - No columns in search results or in "view all" without separators (tabs run together).
-     A tab never gets every column blanked; columns past the current width are ignored.
-   - "Add blank" -> "Block 3x5": a block of blanks (width x rows, settings "Blank block
-     width/height", default 3x5) with its top-left at the item. Each block row is `width`
-     blanks added into the flow; the spot for row j is `position + j * (rowWidth - width)` in
-     the flow as it is before adding (each insert shifts later cells by `width`).
-   - Drop an item on a blank -> the item really moves there (Dan's pick over screen-only).
-     The drop is aimed at the neighbouring real item via `client.setDraggedOnWidget` on the
-     release frame of `WidgetDrag` (same technique core Bank Tags uses). Needs the bank in
-     Insert mode (varbit BANK_INSERTMODE); in Swap mode the drop is cancelled with a chat
-     hint. Insert lands a forward-moving item after its target, so "before Y" aims at the
-     item before Y. Never aims across a tab boundary. The blank is used up; blanks either
-     side keep their places.
-   - Blanks can be dragged: dropping one on an item moves it to just before that item.
-   - Stored per item (canonical id) and side as a count, so blanks move with the item when
-     it's rearranged. Config key `bankimprovements.blankSlots`, entries `slotKey:count` where
-     slotKey = itemId << 1 | after.
-   - Look: faint outline in the bank's line colour (0x3e3a30) so a blank reads as an empty
-     slot and is visible while dragging.
-   - Shown in tab views and "view all"; hidden during search.
-   - Blanks are our own widgets in the item container (click mask: op 1 + DRAG), created
-     once and reused; recreated if the bank replaces its children.
+     so a tab's layout is keyed by one of its items (`itemId << 1 | untabbedFlag`): it applies
+     to whichever tab holds that item, sleeps while the item is out of the bank (a placeholder
+     keeps it), and doesn't follow the items into "untabbed" if their tab is deleted.
+     Config key `bankimprovements.blankLayouts`, entries `key:code`, code = (row+1)*64+col
+     for a cell, col for a column. Old keys from earlier versions are removed on start.
+   - An item's tab comes from its slot (item widget index = bank slot): tab 1's items first,
+     then tab 2's... (counts in varbits BANK_TAB_1..9), untabbed last. Never from the order
+     sections are drawn in (that was off by one).
+   - No blanks in search results or in "view all" without separators (tabs run together).
+   - Look: faint outline in the bank's line colour (0x3e3a30).
 
 ## How the wide bank works
 

@@ -75,25 +75,25 @@ public class BankImprovementsPlugin extends Plugin
 	private final Map<Integer, Integer> originalWidths = new HashMap<>();
 	private boolean rootPinned;
 	private final List<Widget> hiddenForSearch = new ArrayList<>();
-	private static final String BLANKS_KEY = "blankSlots";
 	private static final int BLANK_OUTLINE = 0x3e3a30;
-	// Blank spaces: how many sit before and after each item (see slotKey), so they move with it.
-	private final Map<Integer, Integer> blankCounts = new HashMap<>();
-	private final List<Widget> blankWidgets = new ArrayList<>();
-	private final Map<Widget, Integer> blankSlots = new HashMap<>();
-	private static final String COLUMNS_KEY = "blankColumnRules";
-	// Blank columns: per item (canonical id), the columns kept empty in every row of the tab
-	// that item is in.
+
+	// Blank layouts, each a set of grid codes: a blank cell is (row + 1) * 64 + column, a blank
+	// column is just its column. Keyed by an item id << 1, plus 1 when made for the untabbed
+	// items: OSRS renumbers tabs when one is removed or they're reordered, but a tab's items
+	// stay together, so a layout applies to whichever tab holds its item. If that tab is
+	// deleted its items become untabbed, and the flag stops the layout following them there.
+	private static final String LAYOUTS_KEY = "blankLayouts";
+	private static final String[] OLD_KEYS = {"blanks", "blankSlots", "blankColumns", "blankColumnRules"};
+	private final Map<Integer, Set<Integer>> layouts = new HashMap<>();
 	private Map<Integer, Integer> layoutSlots = new HashMap<>();
-	private final Map<Integer, Set<Integer>> blankColumns = new HashMap<>();
-	// Where each item landed in the last layout (by child index), for the right-click options.
+
+	private final List<Widget> blankWidgets = new ArrayList<>();
+	private final Map<Widget, BlankRef> blankRefs = new HashMap<>();
+	// Where each item landed in the last layout (by child index), and each section's details,
+	// for the right-click options and drops.
 	private final Map<Integer, ItemCell> itemCells = new HashMap<>();
+	private final List<Section> sections = new ArrayList<>();
 	private int layoutColumns = VANILLA_COLUMNS;
-	// Per section: the flow of cells as slot keys (an item's own cell uses its "before" key),
-	// and how many cells fit in a row.
-	private final List<List<Integer>> sectionCells = new ArrayList<>();
-	private final List<Integer> sectionWidths = new ArrayList<>();
-	private final Map<Widget, Integer> blankOrdinals = new HashMap<>();
 	// Per item-container child index: {bank x, bank y, our x, our y} from the last layout.
 	private final Map<Integer, int[]> layoutMemory = new HashMap<>();
 
@@ -102,25 +102,51 @@ public class BankImprovementsPlugin extends Plugin
 		VarbitID.BANK_TAB_6, VarbitID.BANK_TAB_7, VarbitID.BANK_TAB_8, VarbitID.BANK_TAB_9,
 	};
 
+	/** One run of items in the item container: a whole tab, or one tab of "view all". */
+	private static final class Section
+	{
+		final int tab;
+		final boolean editable;
+		final Set<Integer> columns;
+		final Set<Integer> cells;
+		final List<Integer> slots = new ArrayList<>();
+
+		Section(int tab, boolean editable, Set<Integer> columns, Set<Integer> cells)
+		{
+			this.tab = tab;
+			this.editable = editable;
+			this.columns = columns;
+			this.cells = cells;
+		}
+	}
+
 	private static final class ItemCell
 	{
-		final int anchor;
-		final int tab;
-		final int column;
-		final int rowY;
-		// Which section of the item container, and the item's place in that section's flow of
-		// cells (items and blanks, not blank columns).
 		final int section;
-		final int position;
+		final int row;
+		final int column;
 
-		ItemCell(int anchor, int tab, int column, int rowY, int section, int position)
+		ItemCell(int section, int row, int column)
 		{
-			this.anchor = anchor;
-			this.tab = tab;
-			this.column = column;
-			this.rowY = rowY;
 			this.section = section;
-			this.position = position;
+			this.row = row;
+			this.column = column;
+		}
+	}
+
+	private static final class BlankRef
+	{
+		final int section;
+		final int row;
+		final int column;
+		final boolean columnBlank;
+
+		BlankRef(int section, int row, int column, boolean columnBlank)
+		{
+			this.section = section;
+			this.row = row;
+			this.column = column;
+			this.columnBlank = columnBlank;
 		}
 	}
 
@@ -151,7 +177,7 @@ public class BankImprovementsPlugin extends Plugin
 	@Override
 	protected void startUp()
 	{
-		loadBlanks();
+		loadLayouts();
 		clientThread.invokeLater(() -> widen(true));
 	}
 
@@ -167,7 +193,7 @@ public class BankImprovementsPlugin extends Plugin
 				blank.setHidden(true);
 			}
 			blankWidgets.clear();
-			blankSlots.clear();
+			blankRefs.clear();
 		});
 	}
 
@@ -394,7 +420,7 @@ public class BankImprovementsPlugin extends Plugin
 		List<Widget> visible = new ArrayList<>();
 		for (Widget child : children)
 		{
-			if (child == null || child.isSelfHidden() || blankSlots.containsKey(child))
+			if (child == null || child.isSelfHidden() || blankRefs.containsKey(child))
 			{
 				continue;
 			}
@@ -461,111 +487,117 @@ public class BankImprovementsPlugin extends Plugin
 		int currentTab = client.getVarbitValue(VarbitID.BANK_CURRENTTAB);
 		layoutSlots = bankSlots();
 		boolean splitByTab = currentTab == 0 && search == null && hasSeparators(visible);
+		// Blanks are per tab: none in search results, or in "view all" without separators,
+		// where tabs run together.
+		boolean editable = search == null && (splitByTab || currentTab != 0);
 		layoutColumns = columns;
 		itemCells.clear();
-		sectionCells.clear();
-		sectionWidths.clear();
+		sections.clear();
 
-		int shift = 0;
-		int column = 0;
-		int rowY = 0;
-		int lastOriginalRowY = 0;
-		boolean inSection = false;
-		int section = -1;
-		int tab = 0;
-		Set<Integer> ruleColumns = Collections.emptySet();
-		int newEnd = 0;
-		int blanksUsed = 0;
-
+		// Split into runs of items (one per tab section) and the separators after each.
+		List<List<Widget>> runs = new ArrayList<>();
+		List<List<Widget>> after = new ArrayList<>();
+		List<Widget> before = new ArrayList<>();
 		for (Widget w : visible)
 		{
-			if (isItem(w))
+			boolean item = isItem(w);
+			if (item && (runs.isEmpty() || !after.get(after.size() - 1).isEmpty()))
 			{
-				int anchor = itemManager.canonicalize(w.getItemId());
-				// Blanks are kept out of search results: they're for organising tabs.
-				int before = search == null ? blankCounts.getOrDefault(slotKey(anchor, false), 0) : 0;
-				int after = search == null ? blankCounts.getOrDefault(slotKey(anchor, true), 0) : 0;
-				int originalY = bankY.applyAsInt(w);
-				for (int cell = 0; cell <= before + after; cell++)
-				{
-					// Find the next free cell, filling blank columns on the way.
-					while (true)
-					{
-						if (!inSection)
-						{
-							// Sorted search results start from the top row, not the best match's old row.
-							rowY = search != null ? firstY + SEARCH_TOP_GAP : originalY + shift;
-							column = 0;
-							inSection = true;
-							section++;
-							tab = splitByTab ? tabOfSlot(layoutSlots.getOrDefault(anchor, w.getIndex())) : currentTab;
-							// Columns are per tab: none in search results, or in "view all" without
-							// separators, where tabs run together.
-							ruleColumns = search == null && (splitByTab || currentTab != 0)
-								? usableColumns(tab, columns) : Collections.emptySet();
-							sectionCells.add(new ArrayList<>());
-							sectionWidths.add(columns - ruleColumns.size());
-						}
-						else if (column == columns)
-						{
-							rowY += ROW_HEIGHT;
-							column = 0;
-						}
-						if (!ruleColumns.contains(column))
-						{
-							break;
-						}
-						placeBlank(items, blanksUsed++, columnKey(tab, column), 0, firstX + column * COLUMN_WIDTH, rowY, w);
-						column++;
-					}
-					int x = firstX + column * COLUMN_WIDTH;
-					if (cell == before)
-					{
-						w.setOriginalX(x);
-						w.setOriginalY(rowY);
-						itemCells.put(w.getIndex(), new ItemCell(anchor, tab, column, rowY, section,
-							sectionCells.get(section).size()));
-						sectionCells.get(section).add(slotKey(anchor, false));
-					}
-					else
-					{
-						int slot = slotKey(anchor, cell > before);
-						placeBlank(items, blanksUsed++, slot, cell > before ? cell - before - 1 : cell, x, rowY, w);
-						sectionCells.get(section).add(slot);
-					}
-					column++;
-				}
-				lastOriginalRowY = originalY;
+				runs.add(new ArrayList<>());
+				after.add(new ArrayList<>());
+			}
+			if (item)
+			{
+				runs.get(runs.size() - 1).add(w);
+			}
+			else if (runs.isEmpty())
+			{
+				before.add(w);
 			}
 			else
 			{
-				int rowEnd = firstX + columns * COLUMN_WIDTH - ROW_GAP;
-				if (inSection && w.getType() == WidgetType.RECTANGLE && bankY.applyAsInt(w) == lastOriginalRowY)
+				after.get(after.size() - 1).add(w);
+			}
+		}
+
+		int newEnd = 0;
+		int blanksUsed = 0;
+		int shift = 0;
+		int rowEnd = firstX + columns * COLUMN_WIDTH - ROW_GAP;
+		for (Widget w : before)
+		{
+			newEnd = Math.max(newEnd, w.getOriginalY() + w.getOriginalHeight());
+		}
+
+		for (int r = 0; r < runs.size(); r++)
+		{
+			List<Widget> run = runs.get(r);
+			Widget first = run.get(0);
+			int top = search != null ? firstY + SEARCH_TOP_GAP : bankY.applyAsInt(first) + shift;
+			int lastOriginalRowY = bankY.applyAsInt(run.get(run.size() - 1));
+			int tab = splitByTab ? tabOfSlot(first.getIndex()) : currentTab;
+			Set<Integer> cols = new HashSet<>();
+			Set<Integer> cells = new HashSet<>();
+			if (editable)
+			{
+				layoutFor(tab, cols, cells);
+			}
+			Section section = new Section(tab, editable, cols, cells);
+			int sectionIndex = sections.size();
+			sections.add(section);
+
+			int itemIndex = 0;
+			int lastRow = 0;
+			int lastItemRow = 0;
+			int lastItemColumn = -1;
+			for (GridFlow.Slot slot : GridFlow.flow(columns, run.size(), cols, cells))
+			{
+				int x = firstX + slot.column * COLUMN_WIDTH;
+				int y = top + slot.row * ROW_HEIGHT;
+				lastRow = Math.max(lastRow, slot.row);
+				if (slot.blank)
 				{
-					// Fills the empty slots after a tab's last item: move it to follow the new last
-					// item and run to the new row end. The section carries on after it.
-					int x = firstX + column * COLUMN_WIDTH;
-					w.setOriginalX(x);
-					w.setOriginalY(rowY);
-					w.setOriginalWidth(Math.max(0, rowEnd - x));
-					w.revalidate();
+					placeBlank(items, blanksUsed++, new BlankRef(sectionIndex, slot.row, slot.column, slot.columnBlank),
+						x, y, first);
 					continue;
 				}
-				if (inSection)
-				{
-					shift = rowY - lastOriginalRowY;
-					inSection = false;
-				}
-				w.setOriginalY(bankY.applyAsInt(w) + shift);
-				if (w.getType() == WidgetType.GRAPHIC)
-				{
-					// Tab separator line (a tiled sprite). The bank reuses these without resetting
-					// their width, so set it from the column count rather than adding to it.
-					w.setOriginalWidth(columns * COLUMN_WIDTH - SEPARATOR_INSET);
-				}
+				Widget w = run.get(itemIndex++);
+				w.setOriginalX(x);
+				w.setOriginalY(y);
+				w.revalidate();
+				itemCells.put(w.getIndex(), new ItemCell(sectionIndex, slot.row, slot.column));
+				section.slots.add(w.getIndex());
+				lastItemRow = slot.row;
+				lastItemColumn = slot.column;
+				newEnd = Math.max(newEnd, y + w.getOriginalHeight());
 			}
-			w.revalidate();
-			newEnd = Math.max(newEnd, w.getOriginalY() + w.getOriginalHeight());
+			newEnd = Math.max(newEnd, top + lastRow * ROW_HEIGHT + ROW_HEIGHT);
+			shift = top + lastRow * ROW_HEIGHT - lastOriginalRowY;
+
+			for (Widget w : after.get(r))
+			{
+				if (w.getType() == WidgetType.RECTANGLE && bankY.applyAsInt(w) == lastOriginalRowY)
+				{
+					// Fills the empty slots after a tab's last item: move it to follow the new last
+					// item and run to the row end.
+					int x = firstX + (lastItemColumn + 1) * COLUMN_WIDTH;
+					w.setOriginalX(x);
+					w.setOriginalY(top + lastItemRow * ROW_HEIGHT);
+					w.setOriginalWidth(Math.max(0, rowEnd - x));
+				}
+				else
+				{
+					w.setOriginalY(bankY.applyAsInt(w) + shift);
+					if (w.getType() == WidgetType.GRAPHIC)
+					{
+						// Tab separator line (a tiled sprite). The bank reuses these without resetting
+						// their width, so set it from the column count rather than adding to it.
+						w.setOriginalWidth(columns * COLUMN_WIDTH - SEPARATOR_INSET);
+					}
+				}
+				w.revalidate();
+				newEnd = Math.max(newEnd, w.getOriginalY() + w.getOriginalHeight());
+			}
 		}
 
 		// Only update what was laid out: widgets hidden for a search keep their memory.
@@ -586,16 +618,16 @@ public class BankImprovementsPlugin extends Plugin
 	}
 
 	/**
-	 * Shows blank number {@code index} at a cell, sized like the item beside it. Blank widgets are
-	 * our own children of the item container, created once and reused on every rebuild.
+	 * Shows blank number {@code index} at a cell, sized like an item. Blank widgets are our own
+	 * children of the item container, created once and reused on every rebuild.
 	 */
-	private void placeBlank(Widget items, int index, int slot, int ordinal, int x, int y, Widget item)
+	private void placeBlank(Widget items, int index, BlankRef ref, int x, int y, Widget item)
 	{
 		Widget blank = index < blankWidgets.size() ? blankWidgets.get(index) : null;
 		if (blank == null || items.getChild(blank.getIndex()) != blank)
 		{
 			// First use, or the bank threw its children away: make a fresh one.
-			blankSlots.remove(blank);
+			blankRefs.remove(blank);
 			blank = createBlank(items);
 			if (index < blankWidgets.size())
 			{
@@ -606,20 +638,19 @@ public class BankImprovementsPlugin extends Plugin
 				blankWidgets.add(blank);
 			}
 		}
-		blankSlots.put(blank, slot);
-		blankOrdinals.put(blank, ordinal);
-		if (isColumnKey(slot))
+		blankRefs.put(blank, ref);
+		if (ref.columnBlank)
 		{
 			blank.setAction(0, "Remove blank column");
 			blank.setAction(1, null);
-			blank.setClickMask(WidgetConfig.transmitAction(0));
+			// Ops only reach a widget whose click mask allows them. DRAG_ON makes it a drop target.
+			blank.setClickMask(WidgetConfig.transmitAction(0) | WidgetConfig.DRAG_ON);
 		}
 		else
 		{
 			blank.setAction(0, "Remove blank");
 			blank.setAction(1, "Remove blank row");
-			// Ops only reach a widget whose click mask allows them; DRAG lets it be picked up.
-			// DRAG_ON makes it a drop target, so items can be dropped on it.
+			// DRAG lets it be picked up and moved.
 			blank.setClickMask(WidgetConfig.transmitAction(0) | WidgetConfig.transmitAction(1)
 				| WidgetConfig.DRAG | WidgetConfig.DRAG_ON);
 		}
@@ -643,93 +674,123 @@ public class BankImprovementsPlugin extends Plugin
 		blank.setHasListener(true);
 		Widget self = blank;
 		blank.setOnOpListener((JavaScriptCallback) event -> blankClicked(self, event.getOp()));
-		blank.setOnDragCompleteListener((JavaScriptCallback) event -> dropBlank(self));
+		blank.setOnDragCompleteListener((JavaScriptCallback) event -> blankDropped(self));
 		return blank;
 	}
 
 	private void blankClicked(Widget blank, int op)
 	{
-		Integer key = blankSlots.get(blank);
-		if (key == null)
+		BlankRef ref = blankRefs.get(blank);
+		if (ref == null)
 		{
 			return;
 		}
-		if (isColumnKey(key))
+		int tab = sections.get(ref.section).tab;
+		if (ref.columnBlank)
 		{
-			// Remove that column from every rule whose item is in this tab.
-			int code = -key - 1;
-			int tab = code / 64;
-			int column = code % 64;
-			Map<Integer, Integer> slots = bankSlots();
-			blankColumns.entrySet().removeIf(rule ->
-			{
-				Integer slot = slots.get(rule.getKey());
-				if (slot != null && tabOfSlot(slot) == tab)
-				{
-					rule.getValue().remove(column);
-				}
-				return rule.getValue().isEmpty();
-			});
+			removeCodes(tab, code -> code == ref.column);
+		}
+		else if (op == 2)
+		{
+			// "Remove blank row": every blank cell in this row of the tab.
+			removeCodes(tab, code -> code >= GridFlow.MAX_COLUMNS && GridFlow.rowOf(code) - 1 == ref.row);
 		}
 		else
 		{
-			// Op 1 is "Remove blank", op 2 "Remove blank row".
-			changeBlanks(key, op == 2 ? -rowSize(key) : -1);
+			removeCodes(tab, code -> code == cellCode(ref.row, ref.column));
 		}
-		saveBlanks();
+		saveLayouts();
 		bankSearch.layoutBank();
 	}
 
-	/** Blanks in a full row of the tab the blank's item is in: columns less its blank columns. */
-	private int rowSize(int slot)
+	/** A blank dropped on an item takes that item's cell; the items flow around it. */
+	private void blankDropped(Widget blank)
 	{
-		int tab = 0;
-		for (ItemCell cell : itemCells.values())
+		BlankRef ref = blankRefs.get(blank);
+		Widget target = client.getDraggedOnWidget();
+		ItemCell at = target == null ? null : itemCells.get(target.getIndex());
+		if (ref != null && !ref.columnBlank && target != null && target.getParentId() == InterfaceID.Bankmain.ITEMS
+			&& isItem(target) && at != null && sections.get(at.section).editable)
 		{
-			if (cell.anchor == slot >> 1)
+			removeCodes(sections.get(ref.section).tab, code -> code == cellCode(ref.row, ref.column));
+			addCodes(sections.get(at.section).tab, target, Collections.singleton(cellCode(at.row, at.column)));
+			saveLayouts();
+		}
+		bankSearch.layoutBank();
+	}
+
+	private static int cellCode(int row, int column)
+	{
+		return (row + 1) * GridFlow.MAX_COLUMNS + column;
+	}
+
+	/** Splits the layouts that belong to {@code tab} into its blank columns and blank cells. */
+	private void layoutFor(int tab, Set<Integer> columns, Set<Integer> cells)
+	{
+		for (Map.Entry<Integer, Set<Integer>> layout : layouts.entrySet())
+		{
+			if (!appliesTo(layout.getKey(), tab))
 			{
-				tab = cell.tab;
+				continue;
+			}
+			for (int code : layout.getValue())
+			{
+				if (code < GridFlow.MAX_COLUMNS)
+				{
+					columns.add(code);
+				}
+				else
+				{
+					cells.add(GridFlow.cell(code / GridFlow.MAX_COLUMNS - 1, code % GridFlow.MAX_COLUMNS));
+				}
+			}
+		}
+	}
+
+	private boolean appliesTo(int key, int tab)
+	{
+		Integer slot = layoutSlots.get(key >> 1);
+		if (slot == null)
+		{
+			// Its item is out of the bank: the layout sleeps until it's back.
+			return false;
+		}
+		boolean untabbed = (key & 1) == 1;
+		return tabOfSlot(slot) == tab && untabbed == (tab == 0);
+	}
+
+	/**
+	 * Adds blank codes to {@code tab}'s layout: the one already there, or a new one keyed by
+	 * {@code item}.
+	 */
+	private void addCodes(int tab, Widget item, Set<Integer> codes)
+	{
+		Integer key = null;
+		for (Integer k : layouts.keySet())
+		{
+			if (appliesTo(k, tab))
+			{
+				key = k;
 				break;
 			}
 		}
-		return Math.max(1, layoutColumns - usableColumns(tab, layoutColumns).size());
-	}
-
-	/** A blank dropped on an item moves to just before that item. */
-	private void dropBlank(Widget blank)
-	{
-		Integer from = blankSlots.get(blank);
-		Widget target = client.getDraggedOnWidget();
-		if (from == null || isColumnKey(from) || target == null || target.getParentId() != InterfaceID.Bankmain.ITEMS || !isItem(target))
+		if (key == null)
 		{
-			bankSearch.layoutBank();
-			return;
+			key = itemManager.canonicalize(item.getItemId()) << 1 | (tab == 0 ? 1 : 0);
 		}
-		int to = slotKey(itemManager.canonicalize(target.getItemId()), false);
-		if (to != from)
+		layouts.computeIfAbsent(key, k -> new HashSet<>()).addAll(codes);
+	}
+
+	private void removeCodes(int tab, java.util.function.IntPredicate which)
+	{
+		layouts.entrySet().removeIf(layout ->
 		{
-			changeBlanks(from, -1);
-			changeBlanks(to, 1);
-			saveBlanks();
-		}
-		bankSearch.layoutBank();
-	}
-
-	// One key per item and side: canonical item id, and whether the blanks sit after it.
-	private static int slotKey(int itemId, boolean after)
-	{
-		return itemId << 1 | (after ? 1 : 0);
-	}
-
-	// Blank-column cells get negative keys so they can share the blank widget pool.
-	private static int columnKey(int tab, int column)
-	{
-		return -(tab * 64 + column + 1);
-	}
-
-	private static boolean isColumnKey(int key)
-	{
-		return key < 0;
+			if (appliesTo(layout.getKey(), tab))
+			{
+				layout.getValue().removeIf(which::test);
+			}
+			return layout.getValue().isEmpty();
+		});
 	}
 
 	/** Bank slot of each item (canonical id), from the bank's own item container. */
@@ -784,129 +845,93 @@ public class BankImprovementsPlugin extends Plugin
 		return 0;
 	}
 
-	/** The tab's blank columns that fit the current width, never all of them. */
-	private Set<Integer> usableColumns(int tab, int columns)
-	{
-		Set<Integer> usable = new HashSet<>();
-		for (Map.Entry<Integer, Set<Integer>> rule : blankColumns.entrySet())
-		{
-			Integer slot = layoutSlots.get(rule.getKey());
-			if (slot == null || tabOfSlot(slot) != tab)
-			{
-				// Its item isn't in the bank, or is in another tab.
-				continue;
-			}
-			for (int c : rule.getValue())
-			{
-				if (c < columns)
-				{
-					usable.add(c);
-				}
-			}
-		}
-		return usable.size() < columns ? usable : Collections.emptySet();
-	}
-
 	@Subscribe
 	public void onMenuEntryAdded(MenuEntryAdded event)
 	{
 		// One extra option per bank item, added alongside its Examine entry and placed at the
 		// bottom of the menu so it never becomes the left-click.
-		if (event.getActionParam1() != InterfaceID.Bankmain.ITEMS || !"Examine".equals(event.getOption())
-			|| activeSearch() != null)
+		if (event.getActionParam1() != InterfaceID.Bankmain.ITEMS || !"Examine".equals(event.getOption()))
 		{
 			return;
 		}
 		Widget items = client.getWidget(InterfaceID.Bankmain.ITEMS);
 		Widget item = items == null ? null : items.getChild(event.getActionParam0());
-		if (item == null || !isItem(item))
+		ItemCell cell = item == null || !isItem(item) ? null : itemCells.get(item.getIndex());
+		if (cell == null || !sections.get(cell.section).editable)
 		{
 			return;
 		}
-		int anchor = itemManager.canonicalize(item.getItemId());
-		ItemCell cell = itemCells.get(item.getIndex());
+		Section section = sections.get(cell.section);
+		int bw = config.blockWidth();
+		int bh = config.blockHeight();
+
 		MenuEntry addBlank = client.getMenu().createMenuEntry(1)
 			.setOption("Add blank")
 			.setTarget(event.getTarget())
 			.setType(MenuAction.RUNELITE);
-		Menu sides = addBlank.createSubMenu();
-		if (cell != null)
-		{
-			sides.createMenuEntry(0)
-				.setOption("Column")
-				.setType(MenuAction.RUNELITE)
-				.onClick(e -> addBlankColumn(cell.anchor, cell.column));
-			int bw = config.blockWidth();
-			int bh = config.blockHeight();
-			sides.createMenuEntry(0)
-				.setOption("Block " + bw + "x" + bh)
-				.setType(MenuAction.RUNELITE)
-				.onClick(e -> addBlankBlock(cell, bw, bh));
-			sides.createMenuEntry(0)
-				.setOption("Row above")
-				.setType(MenuAction.RUNELITE)
-				.onClick(e -> addBlankRow(cell));
-		}
-		sides.createMenuEntry(0)
+		Menu options = addBlank.createSubMenu();
+		options.createMenuEntry(0)
+			.setOption("Column")
+			.setType(MenuAction.RUNELITE)
+			.onClick(e -> addAndRelayout(section.tab, item, Collections.singleton(cell.column)));
+		options.createMenuEntry(0)
+			.setOption("Block " + bw + "x" + bh)
+			.setType(MenuAction.RUNELITE)
+			.onClick(e -> addAndRelayout(section.tab, item, block(section, cell.row, cell.column, bw, bh)));
+		options.createMenuEntry(0)
+			.setOption("Row above")
+			.setType(MenuAction.RUNELITE)
+			.onClick(e -> addAndRelayout(section.tab, item, block(section, cell.row, 0, layoutColumns, 1)));
+		options.createMenuEntry(0)
 			.setOption("After")
 			.setType(MenuAction.RUNELITE)
-			.onClick(e -> addBlank(slotKey(anchor, true)));
-		sides.createMenuEntry(0)
+			.onClick(e -> addAndRelayout(section.tab, item, Collections.singleton(cellAfter(section, cell))));
+		options.createMenuEntry(0)
 			.setOption("Before")
 			.setType(MenuAction.RUNELITE)
-			.onClick(e -> addBlank(slotKey(anchor, false)));
+			.onClick(e -> addAndRelayout(section.tab, item, Collections.singleton(cellCode(cell.row, cell.column))));
 	}
 
-	/** A full row of blanks above the item's row: blanks before the row's first item. */
-	private void addBlankRow(ItemCell clicked)
+	private void addAndRelayout(int tab, Widget item, Set<Integer> codes)
 	{
-		ItemCell first = clicked;
-		for (ItemCell cell : itemCells.values())
-		{
-			if (cell.tab == clicked.tab && cell.rowY == clicked.rowY && cell.column < first.column)
-			{
-				first = cell;
-			}
-		}
-		int size = layoutColumns - usableColumns(clicked.tab, layoutColumns).size();
-		changeBlanks(slotKey(first.anchor, false), size);
-		saveBlanks();
+		addCodes(tab, item, codes);
+		saveLayouts();
 		bankSearch.layoutBank();
 	}
 
-	/**
-	 * A block of blanks {@code width} wide and {@code height} rows tall, top-left at the item.
-	 * Each row of the block is {@code width} blanks inserted into the flow. Inserting shifts
-	 * every later cell along by {@code width}, so the cell that ends up under the block's next
-	 * row is {@code rowWidth - width} further on in the flow as it is now. All spots are worked
-	 * out first, then the blanks added. Blanks look alike, so adding to the group of blanks at
-	 * a spot is the same as inserting there.
-	 */
-	private void addBlankBlock(ItemCell clicked, int width, int height)
+	/** Blank cells for a block, clipped to the width and skipping blank columns. */
+	private Set<Integer> block(Section section, int row, int column, int width, int height)
 	{
-		List<Integer> cells = sectionCells.get(clicked.section);
-		int rowWidth = sectionWidths.get(clicked.section);
-		width = Math.min(width, rowWidth - clicked.column % Math.max(1, rowWidth));
-		if (width <= 0)
+		Set<Integer> codes = new HashSet<>();
+		for (int r = row; r < row + height; r++)
 		{
-			return;
-		}
-		List<Integer> spots = new ArrayList<>();
-		for (int row = 0; row < height; row++)
-		{
-			int position = clicked.position + row * (rowWidth - width);
-			if (position >= cells.size())
+			for (int c = column; c < Math.min(column + width, layoutColumns); c++)
 			{
-				break;
+				if (!section.columns.contains(c))
+				{
+					codes.add(cellCode(r, c));
+				}
 			}
-			spots.add(cells.get(position));
 		}
-		for (int slot : spots)
+		return codes;
+	}
+
+	/** The first cell after the item that isn't already a blank, so the blank sits right after it. */
+	private int cellAfter(Section section, ItemCell cell)
+	{
+		int row = cell.row;
+		int column = cell.column;
+		do
 		{
-			changeBlanks(slot, width);
+			column++;
+			if (column >= layoutColumns)
+			{
+				column = 0;
+				row++;
+			}
 		}
-		saveBlanks();
-		bankSearch.layoutBank();
+		while (section.columns.contains(column) || section.cells.contains(GridFlow.cell(row, column)));
+		return cellCode(row, column);
 	}
 
 	@Subscribe
@@ -919,28 +944,25 @@ public class BankImprovementsPlugin extends Plugin
 		}
 		Widget dragged = client.getDraggedWidget();
 		Widget target = client.getDraggedOnWidget();
-		if (dragged == null || target == null || dragged.getParentId() != InterfaceID.Bankmain.ITEMS
-			|| !isItem(dragged) || !blankSlots.containsKey(target))
+		BlankRef ref = target == null ? null : blankRefs.get(target);
+		if (dragged == null || ref == null || dragged.getParentId() != InterfaceID.Bankmain.ITEMS || !isItem(dragged))
 		{
 			return;
 		}
-		int key = blankSlots.get(target);
-		if (isColumnKey(key))
+		if (ref.columnBlank)
 		{
 			client.setDraggedOnWidget(null);
 			return;
 		}
-		dropItemOnBlank(dragged, target, key);
+		dropItemOnBlank(dragged, ref);
 	}
 
 	/**
-	 * An item dropped on a blank really moves there: the drop is aimed at the real item beside
-	 * the blank (insert mode), and the blank is used up. One drag is still one game action.
-	 *
-	 * Insert mode puts a dragged item at the target's slot. Moving forward (from a lower slot)
-	 * that lands it after the target, so for "just before Y" the target is the item before Y.
+	 * An item dropped on a blank really moves there and the blank goes. The blank's cell is
+	 * freed, which makes it the k-th item cell of the tab; the drop is aimed at the real item
+	 * that puts the dragged item at index k (insert mode). One drag is still one game action.
 	 */
-	private void dropItemOnBlank(Widget dragged, Widget blank, int key)
+	private void dropItemOnBlank(Widget dragged, BlankRef ref)
 	{
 		if (client.getVarbitValue(VarbitID.BANK_INSERTMODE) != 1)
 		{
@@ -949,139 +971,39 @@ public class BankImprovementsPlugin extends Plugin
 				"Switch the bank to Insert mode to drop items on blanks.", null);
 			return;
 		}
-
+		Section section = sections.get(ref.section);
 		Widget items = client.getWidget(InterfaceID.Bankmain.ITEMS);
-		Integer yIndex = itemIndex(key >> 1);
-		if (items == null || yIndex == null)
+		if (items == null)
 		{
 			client.setDraggedOnWidget(null);
 			return;
 		}
-		int from = dragged.getIndex();
-		int y = yIndex;
-		boolean after = (key & 1) == 1;
 
-		Widget aim;
-		if (!after)
-		{
-			aim = from < y ? (from == y - 1 ? null : sameTabNeighbour(items, y, y - 1)) : items.getChild(y);
-		}
-		else
-		{
-			aim = from > y ? (from == y + 1 ? null : sameTabNeighbour(items, y, y + 1)) : items.getChild(y);
-		}
-		boolean alreadyThere = !after ? from == y - 1 : from == y + 1;
-		if (aim == null && !alreadyThere)
-		{
-			// No item on that side within the tab: leave the drop alone rather than guess.
-			client.setDraggedOnWidget(null);
-			return;
-		}
-		client.setDraggedOnWidget(aim);
+		int code = cellCode(ref.row, ref.column);
+		removeCodes(section.tab, c -> c == code);
+		saveLayouts();
 
-		// The blank is used up; the blanks either side of it stay where they were.
-		int moved = itemManager.canonicalize(dragged.getItemId());
-		int ordinal = blankOrdinals.getOrDefault(blank, 0);
-		int count = blankCounts.getOrDefault(key, 0);
-		if (!after)
+		Set<Integer> cells = new HashSet<>(section.cells);
+		cells.remove(GridFlow.cell(ref.row, ref.column));
+		int index = GridFlow.freeCellsBefore(layoutColumns, section.columns, cells, ref.row, ref.column);
+		int target = GridFlow.dropTarget(section.slots, dragged.getIndex(), index);
+		// No move needed: the item is already that index once the blank is gone.
+		client.setDraggedOnWidget(target == GridFlow.NO_MOVE ? null : items.getChild(target));
+		if (target == GridFlow.NO_MOVE)
 		{
-			changeBlanks(slotKey(moved, false), ordinal);
-			changeBlanks(key, -(ordinal + 1));
-		}
-		else
-		{
-			changeBlanks(key, -(count - ordinal));
-			changeBlanks(slotKey(moved, true), count - ordinal - 1);
-		}
-		saveBlanks();
-	}
-
-	private Integer itemIndex(int anchor)
-	{
-		for (Map.Entry<Integer, ItemCell> e : itemCells.entrySet())
-		{
-			if (e.getValue().anchor == anchor)
-			{
-				return e.getKey();
-			}
-		}
-		return null;
-	}
-
-	/** The item at {@code index} if it's in the same tab as the item at {@code of}, else null. */
-	private Widget sameTabNeighbour(Widget items, int of, int index)
-	{
-		ItemCell a = itemCells.get(of);
-		ItemCell b = itemCells.get(index);
-		if (a == null || b == null || a.tab != b.tab)
-		{
-			return null;
-		}
-		return items.getChild(index);
-	}
-
-	/**
-	 * Column rules belong to an item, not a tab number: OSRS renumbers tabs when one is removed
-	 * or they are reordered, but the item stays put. The column applies to whichever tab holds
-	 * the item, and sleeps while the item is out of the bank.
-	 */
-	private void addBlankColumn(int anchor, int column)
-	{
-		blankColumns.computeIfAbsent(anchor, t -> new HashSet<>()).add(column);
-		saveBlanks();
-		bankSearch.layoutBank();
-	}
-
-	private void addBlank(int slot)
-	{
-		changeBlanks(slot, 1);
-		saveBlanks();
-		bankSearch.layoutBank();
-	}
-
-	private void removeBlank(int slot)
-	{
-		changeBlanks(slot, -1);
-		saveBlanks();
-		bankSearch.layoutBank();
-	}
-
-	private void changeBlanks(int slot, int by)
-	{
-		int count = blankCounts.getOrDefault(slot, 0) + by;
-		if (count > 0)
-		{
-			blankCounts.put(slot, count);
-		}
-		else
-		{
-			blankCounts.remove(slot);
+			bankSearch.layoutBank();
 		}
 	}
 
-	// Stored as "slotKey:count,slotKey:count" under the plugin's config group.
-	private void loadBlanks()
+	// Stored as "key:code,key:code" under the plugin's config group.
+	private void loadLayouts()
 	{
-		blankCounts.clear();
-		String saved = configManager.getConfiguration(BankImprovementsConfig.GROUP, BLANKS_KEY);
-		blankColumns.clear();
-		String columns = configManager.getConfiguration(BankImprovementsConfig.GROUP, COLUMNS_KEY);
-		if (columns != null && !columns.isEmpty())
+		layouts.clear();
+		for (String old : OLD_KEYS)
 		{
-			for (String pair : columns.split(","))
-			{
-				String[] parts = pair.split(":");
-				try
-				{
-					blankColumns.computeIfAbsent(Integer.parseInt(parts[0]), t -> new HashSet<>())
-						.add(Integer.parseInt(parts[1]));
-				}
-				catch (NumberFormatException | ArrayIndexOutOfBoundsException e)
-				{
-					log.debug("Skipping bad blank column {}", pair);
-				}
-			}
+			configManager.unsetConfiguration(BankImprovementsConfig.GROUP, old);
 		}
+		String saved = configManager.getConfiguration(BankImprovementsConfig.GROUP, LAYOUTS_KEY);
 		if (saved == null || saved.isEmpty())
 		{
 			return;
@@ -1091,41 +1013,30 @@ public class BankImprovementsPlugin extends Plugin
 			String[] parts = pair.split(":");
 			try
 			{
-				blankCounts.put(Integer.parseInt(parts[0]), Integer.parseInt(parts[1]));
+				layouts.computeIfAbsent(Integer.parseInt(parts[0]), k -> new HashSet<>()).add(Integer.parseInt(parts[1]));
 			}
 			catch (NumberFormatException | ArrayIndexOutOfBoundsException e)
 			{
-				log.debug("Skipping bad blank entry {}", pair);
+				log.debug("Skipping bad blank layout entry {}", pair);
 			}
 		}
 	}
 
-	private void saveBlanks()
+	private void saveLayouts()
 	{
 		StringBuilder sb = new StringBuilder();
-		for (Map.Entry<Integer, Integer> e : blankCounts.entrySet())
+		for (Map.Entry<Integer, Set<Integer>> layout : layouts.entrySet())
 		{
-			if (sb.length() > 0)
+			for (int code : layout.getValue())
 			{
-				sb.append(',');
-			}
-			sb.append(e.getKey()).append(':').append(e.getValue());
-		}
-		configManager.setConfiguration(BankImprovementsConfig.GROUP, BLANKS_KEY, sb.toString());
-
-		StringBuilder cols = new StringBuilder();
-		for (Map.Entry<Integer, Set<Integer>> e : blankColumns.entrySet())
-		{
-			for (int c : e.getValue())
-			{
-				if (cols.length() > 0)
+				if (sb.length() > 0)
 				{
-					cols.append(',');
+					sb.append(',');
 				}
-				cols.append(e.getKey()).append(':').append(c);
+				sb.append(layout.getKey()).append(':').append(code);
 			}
 		}
-		configManager.setConfiguration(BankImprovementsConfig.GROUP, COLUMNS_KEY, cols.toString());
+		configManager.setConfiguration(BankImprovementsConfig.GROUP, LAYOUTS_KEY, sb.toString());
 	}
 
 	@Subscribe
