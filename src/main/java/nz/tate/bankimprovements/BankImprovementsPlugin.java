@@ -12,6 +12,7 @@ import java.util.Set;
 import java.util.function.ToIntFunction;
 import javax.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
+import net.runelite.api.ChatMessageType;
 import net.runelite.api.Client;
 import net.runelite.api.Menu;
 import net.runelite.api.MenuAction;
@@ -21,6 +22,7 @@ import net.runelite.api.events.MenuEntryAdded;
 import net.runelite.api.events.ScriptCallbackEvent;
 import net.runelite.api.events.ScriptPostFired;
 import net.runelite.api.events.WidgetClosed;
+import net.runelite.api.events.WidgetDrag;
 import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.gameval.VarClientID;
 import net.runelite.api.gameval.VarbitID;
@@ -82,6 +84,11 @@ public class BankImprovementsPlugin extends Plugin
 	// Where each item landed in the last layout (by child index), for the right-click options.
 	private final Map<Integer, ItemCell> itemCells = new HashMap<>();
 	private int layoutColumns = VANILLA_COLUMNS;
+	// Per section: the flow of cells as slot keys (an item's own cell uses its "before" key),
+	// and how many cells fit in a row.
+	private final List<List<Integer>> sectionCells = new ArrayList<>();
+	private final List<Integer> sectionWidths = new ArrayList<>();
+	private final Map<Widget, Integer> blankOrdinals = new HashMap<>();
 	// Per item-container child index: {bank x, bank y, our x, our y} from the last layout.
 	private final Map<Integer, int[]> layoutMemory = new HashMap<>();
 
@@ -96,13 +103,19 @@ public class BankImprovementsPlugin extends Plugin
 		final int tab;
 		final int column;
 		final int rowY;
+		// Which section of the item container, and the item's place in that section's flow of
+		// cells (items and blanks, not blank columns).
+		final int section;
+		final int position;
 
-		ItemCell(int anchor, int tab, int column, int rowY)
+		ItemCell(int anchor, int tab, int column, int rowY, int section, int position)
 		{
 			this.anchor = anchor;
 			this.tab = tab;
 			this.column = column;
 			this.rowY = rowY;
+			this.section = section;
+			this.position = position;
 		}
 	}
 
@@ -443,6 +456,8 @@ public class BankImprovementsPlugin extends Plugin
 		List<Integer> sectionTabs = sectionTabs(visible, search);
 		layoutColumns = columns;
 		itemCells.clear();
+		sectionCells.clear();
+		sectionWidths.clear();
 
 		int shift = 0;
 		int column = 0;
@@ -478,6 +493,8 @@ public class BankImprovementsPlugin extends Plugin
 							section++;
 							tab = sectionTabs.get(Math.min(section, sectionTabs.size() - 1));
 							ruleColumns = search == null ? usableColumns(tab, columns) : Collections.emptySet();
+							sectionCells.add(new ArrayList<>());
+							sectionWidths.add(columns - ruleColumns.size());
 						}
 						else if (column == columns)
 						{
@@ -488,7 +505,7 @@ public class BankImprovementsPlugin extends Plugin
 						{
 							break;
 						}
-						placeBlank(items, blanksUsed++, columnKey(tab, column), firstX + column * COLUMN_WIDTH, rowY, w);
+						placeBlank(items, blanksUsed++, columnKey(tab, column), 0, firstX + column * COLUMN_WIDTH, rowY, w);
 						column++;
 					}
 					int x = firstX + column * COLUMN_WIDTH;
@@ -496,11 +513,15 @@ public class BankImprovementsPlugin extends Plugin
 					{
 						w.setOriginalX(x);
 						w.setOriginalY(rowY);
-						itemCells.put(w.getIndex(), new ItemCell(anchor, tab, column, rowY));
+						itemCells.put(w.getIndex(), new ItemCell(anchor, tab, column, rowY, section,
+							sectionCells.get(section).size()));
+						sectionCells.get(section).add(slotKey(anchor, false));
 					}
 					else
 					{
-						placeBlank(items, blanksUsed++, slotKey(anchor, cell > before), x, rowY, w);
+						int slot = slotKey(anchor, cell > before);
+						placeBlank(items, blanksUsed++, slot, cell > before ? cell - before - 1 : cell, x, rowY, w);
+						sectionCells.get(section).add(slot);
 					}
 					column++;
 				}
@@ -558,7 +579,7 @@ public class BankImprovementsPlugin extends Plugin
 	 * Shows blank number {@code index} at a cell, sized like the item beside it. Blank widgets are
 	 * our own children of the item container, created once and reused on every rebuild.
 	 */
-	private void placeBlank(Widget items, int index, int slot, int x, int y, Widget item)
+	private void placeBlank(Widget items, int index, int slot, int ordinal, int x, int y, Widget item)
 	{
 		Widget blank = index < blankWidgets.size() ? blankWidgets.get(index) : null;
 		if (blank == null || items.getChild(blank.getIndex()) != blank)
@@ -576,6 +597,7 @@ public class BankImprovementsPlugin extends Plugin
 			}
 		}
 		blankSlots.put(blank, slot);
+		blankOrdinals.put(blank, ordinal);
 		if (isColumnKey(slot))
 		{
 			blank.setAction(0, "Remove blank column");
@@ -587,7 +609,9 @@ public class BankImprovementsPlugin extends Plugin
 			blank.setAction(0, "Remove blank");
 			blank.setAction(1, "Remove blank row");
 			// Ops only reach a widget whose click mask allows them; DRAG lets it be picked up.
-			blank.setClickMask(WidgetConfig.transmitAction(0) | WidgetConfig.transmitAction(1) | WidgetConfig.DRAG);
+			// DRAG_ON makes it a drop target, so items can be dropped on it.
+			blank.setClickMask(WidgetConfig.transmitAction(0) | WidgetConfig.transmitAction(1)
+				| WidgetConfig.DRAG | WidgetConfig.DRAG_ON);
 		}
 		blank.setOriginalX(x);
 		blank.setOriginalY(y);
@@ -770,6 +794,12 @@ public class BankImprovementsPlugin extends Plugin
 				.setOption("Column")
 				.setType(MenuAction.RUNELITE)
 				.onClick(e -> addBlankColumn(cell.tab, cell.column));
+			int bw = config.blockWidth();
+			int bh = config.blockHeight();
+			sides.createMenuEntry(0)
+				.setOption("Block " + bw + "x" + bh)
+				.setType(MenuAction.RUNELITE)
+				.onClick(e -> addBlankBlock(cell, bw, bh));
 			sides.createMenuEntry(0)
 				.setOption("Row above")
 				.setType(MenuAction.RUNELITE)
@@ -800,6 +830,152 @@ public class BankImprovementsPlugin extends Plugin
 		changeBlanks(slotKey(first.anchor, false), size);
 		saveBlanks();
 		bankSearch.layoutBank();
+	}
+
+	/**
+	 * A block of blanks {@code width} wide and {@code height} rows tall, top-left at the item.
+	 * Each row of the block is {@code width} blanks inserted into the flow. Inserting shifts
+	 * every later cell along by {@code width}, so the cell that ends up under the block's next
+	 * row is {@code rowWidth - width} further on in the flow as it is now. All spots are worked
+	 * out first, then the blanks added. Blanks look alike, so adding to the group of blanks at
+	 * a spot is the same as inserting there.
+	 */
+	private void addBlankBlock(ItemCell clicked, int width, int height)
+	{
+		List<Integer> cells = sectionCells.get(clicked.section);
+		int rowWidth = sectionWidths.get(clicked.section);
+		width = Math.min(width, rowWidth - clicked.column % Math.max(1, rowWidth));
+		if (width <= 0)
+		{
+			return;
+		}
+		List<Integer> spots = new ArrayList<>();
+		for (int row = 0; row < height; row++)
+		{
+			int position = clicked.position + row * (rowWidth - width);
+			if (position >= cells.size())
+			{
+				break;
+			}
+			spots.add(cells.get(position));
+		}
+		for (int slot : spots)
+		{
+			changeBlanks(slot, width);
+		}
+		saveBlanks();
+		bankSearch.layoutBank();
+	}
+
+	@Subscribe
+	public void onWidgetDrag(WidgetDrag event)
+	{
+		// Only act on the drop itself: the mouse button has just been released.
+		if (client.getMouseCurrentButton() != 0)
+		{
+			return;
+		}
+		Widget dragged = client.getDraggedWidget();
+		Widget target = client.getDraggedOnWidget();
+		if (dragged == null || target == null || dragged.getParentId() != InterfaceID.Bankmain.ITEMS
+			|| !isItem(dragged) || !blankSlots.containsKey(target))
+		{
+			return;
+		}
+		int key = blankSlots.get(target);
+		if (isColumnKey(key))
+		{
+			client.setDraggedOnWidget(null);
+			return;
+		}
+		dropItemOnBlank(dragged, target, key);
+	}
+
+	/**
+	 * An item dropped on a blank really moves there: the drop is aimed at the real item beside
+	 * the blank (insert mode), and the blank is used up. One drag is still one game action.
+	 *
+	 * Insert mode puts a dragged item at the target's slot. Moving forward (from a lower slot)
+	 * that lands it after the target, so for "just before Y" the target is the item before Y.
+	 */
+	private void dropItemOnBlank(Widget dragged, Widget blank, int key)
+	{
+		if (client.getVarbitValue(VarbitID.BANK_INSERTMODE) != 1)
+		{
+			client.setDraggedOnWidget(null);
+			client.addChatMessage(ChatMessageType.GAMEMESSAGE, "",
+				"Switch the bank to Insert mode to drop items on blanks.", null);
+			return;
+		}
+
+		Widget items = client.getWidget(InterfaceID.Bankmain.ITEMS);
+		Integer yIndex = itemIndex(key >> 1);
+		if (items == null || yIndex == null)
+		{
+			client.setDraggedOnWidget(null);
+			return;
+		}
+		int from = dragged.getIndex();
+		int y = yIndex;
+		boolean after = (key & 1) == 1;
+
+		Widget aim;
+		if (!after)
+		{
+			aim = from < y ? (from == y - 1 ? null : sameTabNeighbour(items, y, y - 1)) : items.getChild(y);
+		}
+		else
+		{
+			aim = from > y ? (from == y + 1 ? null : sameTabNeighbour(items, y, y + 1)) : items.getChild(y);
+		}
+		boolean alreadyThere = !after ? from == y - 1 : from == y + 1;
+		if (aim == null && !alreadyThere)
+		{
+			// No item on that side within the tab: leave the drop alone rather than guess.
+			client.setDraggedOnWidget(null);
+			return;
+		}
+		client.setDraggedOnWidget(aim);
+
+		// The blank is used up; the blanks either side of it stay where they were.
+		int moved = itemManager.canonicalize(dragged.getItemId());
+		int ordinal = blankOrdinals.getOrDefault(blank, 0);
+		int count = blankCounts.getOrDefault(key, 0);
+		if (!after)
+		{
+			changeBlanks(slotKey(moved, false), ordinal);
+			changeBlanks(key, -(ordinal + 1));
+		}
+		else
+		{
+			changeBlanks(key, -(count - ordinal));
+			changeBlanks(slotKey(moved, true), count - ordinal - 1);
+		}
+		saveBlanks();
+	}
+
+	private Integer itemIndex(int anchor)
+	{
+		for (Map.Entry<Integer, ItemCell> e : itemCells.entrySet())
+		{
+			if (e.getValue().anchor == anchor)
+			{
+				return e.getKey();
+			}
+		}
+		return null;
+	}
+
+	/** The item at {@code index} if it's in the same tab as the item at {@code of}, else null. */
+	private Widget sameTabNeighbour(Widget items, int of, int index)
+	{
+		ItemCell a = itemCells.get(of);
+		ItemCell b = itemCells.get(index);
+		if (a == null || b == null || a.tab != b.tab)
+		{
+			return null;
+		}
+		return items.getChild(index);
 	}
 
 	private void addBlankColumn(int tab, int column)

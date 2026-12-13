@@ -34,4 +34,28 @@ public interface BankImprovementsConfig extends Config
 	{
 		return true;
 	}
+
+	@ConfigItem(
+		keyName = "blockWidth",
+		name = "Blank block width",
+		description = "Width of the blank block added by right-click > Add blank > Block.",
+		position = 3
+	)
+	@Range(min = 1, max = 20)
+	default int blockWidth()
+	{
+		return 3;
+	}
+
+	@ConfigItem(
+		keyName = "blockHeight",
+		name = "Blank block height",
+		description = "Rows of the blank block added by right-click > Add blank > Block.",
+		position = 4
+	)
+	@Range(min = 1, max = 20)
+	default int blockHeight()
+	{
+		return 5;
+	}
 }

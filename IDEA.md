@@ -35,6 +35,17 @@ Launcher first).
      whole "view all" when it has no separators. In "view all" with separators, sections are
      the non-empty tabs 1-9 in order (varbits BANK_TAB_1..9), then untabbed last.
      A tab never gets every column blanked; columns past the current width are ignored.
+   - "Add blank" -> "Block 3x5": a block of blanks (width x rows, settings "Blank block
+     width/height", default 3x5) with its top-left at the item. Each block row is `width`
+     blanks added into the flow; the spot for row j is `position + j * (rowWidth - width)` in
+     the flow as it is before adding (each insert shifts later cells by `width`).
+   - Drop an item on a blank -> the item really moves there (Dan's pick over screen-only).
+     The drop is aimed at the neighbouring real item via `client.setDraggedOnWidget` on the
+     release frame of `WidgetDrag` (same technique core Bank Tags uses). Needs the bank in
+     Insert mode (varbit BANK_INSERTMODE); in Swap mode the drop is cancelled with a chat
+     hint. Insert lands a forward-moving item after its target, so "before Y" aims at the
+     item before Y. Never aims across a tab boundary. The blank is used up; blanks either
+     side keep their places.
    - Blanks can be dragged: dropping one on an item moves it to just before that item.
    - Stored per item (canonical id) and side as a count, so blanks move with the item when
      it's rearranged. Config key `bankimprovements.blankSlots`, entries `slotKey:count` where
