@@ -112,7 +112,10 @@ Launcher first).
    ToA, each melee/ranged/magic (setups.json, from the wiki's strategy pages); monster
    search not built. Next after raids: popular bosses (Vorkath, Zulrah, GWD), then monster
    search.* In ToB void is the standard ranged/magic gear (the wiki lists elite void top
-   above Masori), so ToB ranged uses void whenever it's complete. Matching is by item name, ignoring case and bracketed variants; placeholders don't
+   above Masori), so ToB ranged uses void whenever it's complete.
+   - Equal ranks (Dan: ToA suggested dragon boots over aranea boots): the wiki's "/" ties
+     are kept as one entry ("Dragon boots / Aranea boots"); when several are owned, the
+     setup's stat goal picks between them. Matching is by item name, ignoring case and bracketed variants; placeholders don't
    count; a 2-handed pick means no shield; listed spec weapons you own are shown after the
    gear. Gear worn or in the inventory counts too (noted "on you" in the window).
    - Void (Dan uses elite void as his switch across styles): each setup has a Void set (style
@@ -165,7 +168,8 @@ Launcher first).
      credit (the wiki's content is CC BY-NC-SA 3.0).
 
 7. **Setups tab that scales** (Dan, 2026-12-14: one button per raid style won't fit once
-   bosses and monsters are added). *Proposal, not built.*
+   bosses and monsters are added). *Built: category tabs, activity list (wheel scroll,
+   recent first), fixed style rows. Search box and pinning not built yet.*
    - Split "what" from "style": pick the activity from a list, then the style from a fixed
      row (Main: Melee / Ranged / Magic; Switch to: Melee / Ranged / Magic; N-way). The style
      rows never grow, however many activities there are.

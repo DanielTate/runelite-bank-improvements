@@ -37,7 +37,7 @@ import net.runelite.client.ui.overlay.tooltip.TooltipManager;
  * title bar or any empty part; clicks inside it are kept from the game.
  */
 @Slf4j
-class FilterWindow extends Overlay implements MouseListener
+class FilterWindow extends Overlay implements MouseListener, net.runelite.client.input.MouseWheelListener
 {
 	/** An equipment-slot toggle, placed like the slots in the player's equipment tab. */
 	enum Slot
@@ -177,8 +177,6 @@ class FilterWindow extends Overlay implements MouseListener
 	private List<Control> controls;
 	private List<Label> labels;
 	private final List<Control> tabButtons = new ArrayList<>();
-	private Setups.Setup selectedSetup;
-	private final java.util.Set<Setups.Setup> switches = new java.util.HashSet<>();
 	private int ways = 3;
 	static final int MAX_WAYS = 8;
 	private int notesTop;
@@ -220,63 +218,87 @@ class FilterWindow extends Overlay implements MouseListener
 		labels = tabLabels.computeIfAbsent(t, k -> new ArrayList<>());
 	}
 
-	/** Builds the Setups tab from the bundled setups, grouped by raid or boss. */
+	// Setups tab: a category, an activity from its list, then the styles. The style rows are
+	// fixed, so the tab stays the same size however many raids and bosses there are.
+	static final List<String> CATEGORIES = List.of("Raids", "Bosses", "Monsters");
+	private static final List<String> STYLES = List.of("Melee", "Ranged", "Magic");
+	private static final int LIST_ROWS = 6;
+	private static final int LIST_ROW_HEIGHT = 18;
+	private static final int SCROLLBAR_WIDTH = 10;
+	private static final int RECENT_MAX = 3;
+	private List<Setups.Setup> allSetups = new ArrayList<>();
+	private String category = CATEGORIES.get(0);
+	private String activity;
+	private String mainStyle = STYLES.get(0);
+	private final java.util.Set<String> switchStyles = new java.util.HashSet<>();
+	private final java.util.LinkedList<String> recent = new java.util.LinkedList<>();
+	private int listScroll;
+	private Rectangle listArea;
+
+	/** Builds the Setups tab: category tabs, activity list, style rows. */
 	void setSetups(List<Setups.Setup> setups)
 	{
+		allSetups = setups;
 		useTab(Tab.SETUPS);
 		controls.clear();
 		labels.clear();
 		int y = 0;
-		int column = 0;
-		String group = null;
-		for (Setups.Setup setup : setups)
+		int x = 0;
+		for (String c : CATEGORIES)
 		{
-			if (!setup.group.equals(group))
-			{
-				if (group != null)
+			controls.add(new Control(new Rectangle(x, y, TAB_WIDTH, BUTTON_HEIGHT), () -> c, -1, () -> category.equals(c),
+				() ->
 				{
-					y += BUTTON_HEIGHT + BUTTON_GAP + 2;
-				}
-				group = setup.group;
-				labels.add(new Label(group, 0, y));
-				y += LABEL_HEIGHT;
-				column = 0;
-			}
-			else if (column == 3)
-			{
-				column = 0;
-				y += BUTTON_HEIGHT + BUTTON_GAP;
-			}
-			controls.add(new Control(new Rectangle(column * (WIDE_BUTTON_WIDTH + BUTTON_GAP), y, WIDE_BUTTON_WIDTH, BUTTON_HEIGHT),
-				() -> setup.name, -1, () -> selectedSetup == setup,
-				() -> selectedSetup = selectedSetup == setup ? null : setup,
-				() -> selectedSetup == setup ? "Stop showing this setup" : "Show the best gear you own for " + setup.title()));
-			column++;
+					category = c;
+					listScroll = 0;
+				},
+				() -> c.equals("Raids") ? "Raid setups" : c + ": coming soon"));
+			x += TAB_WIDTH + BUTTON_GAP;
+		}
+		y += BUTTON_HEIGHT + 6;
+		listArea = new Rectangle(0, y, contentWidth, LIST_ROWS * LIST_ROW_HEIGHT);
+		y += listArea.height + 8;
+
+		labels.add(new Label("Main style", 0, y));
+		y += LABEL_HEIGHT;
+		int column = 0;
+		for (String style : STYLES)
+		{
+			Control control = new Control(new Rectangle(column++ * (WIDE_BUTTON_WIDTH + BUTTON_GAP), y, WIDE_BUTTON_WIDTH, BUTTON_HEIGHT),
+				() -> style, -1, () -> style.equals(mainStyle),
+				() ->
+				{
+					mainStyle = style;
+					switchStyles.remove(style);
+				},
+				() -> setupFor(activity, style) == null ? (activity == null ? "Pick an activity first" : activity + " has no " + style.toLowerCase() + " setup")
+					: "Wear the " + style.toLowerCase() + " setup for " + activity);
+			controls.add(control);
 		}
 		y += BUTTON_HEIGHT + BUTTON_GAP + 4;
 
-		// Switches: other setups of the main setup's group, swapped to N items at a time.
-		labels.add(new Label("Switch to (shown after the main setup)", 0, y));
+		labels.add(new Label("Switch to (each on its own row in the bank)", 0, y));
 		y += LABEL_HEIGHT;
-		Map<String, Integer> columnInGroup = new HashMap<>();
-		for (Setups.Setup setup : setups)
+		column = 0;
+		for (String style : STYLES)
 		{
-			int c = columnInGroup.merge(setup.group, 1, Integer::sum) - 1;
-			Control control = new Control(new Rectangle(c * (WIDE_BUTTON_WIDTH + BUTTON_GAP), y, WIDE_BUTTON_WIDTH, BUTTON_HEIGHT),
-				() -> setup.name, -1, () -> switches.contains(setup),
+			Control control = new Control(new Rectangle(column++ * (WIDE_BUTTON_WIDTH + BUTTON_GAP), y, WIDE_BUTTON_WIDTH, BUTTON_HEIGHT),
+				() -> style, -1, () -> switchStyles.contains(style) && !style.equals(mainStyle),
 				() ->
 				{
-					if (!switches.remove(setup))
+					if (style.equals(mainStyle))
 					{
-						switches.add(setup);
+						return;
+					}
+					if (!switchStyles.remove(style))
+					{
+						switchStyles.add(style);
 					}
 				},
-				() -> (switches.contains(setup) ? "Stop showing " : "Show ") + ways + " items to switch to " + setup.name);
-			control.visible = () -> selectedSetup != null && selectedSetup != setup && selectedSetup.group.equals(setup.group);
+				() -> style.equals(mainStyle) ? "This is the main style" : (switchStyles.contains(style) ? "Stop showing " : "Show ") + ways + " items to switch to " + style.toLowerCase());
 			controls.add(control);
 		}
-		y += BUTTON_HEIGHT + BUTTON_GAP;
-		controls.add(new Control(new Rectangle(0, y, WIDE_BUTTON_WIDTH, BUTTON_HEIGHT),
+		controls.add(new Control(new Rectangle(column * (WIDE_BUTTON_WIDTH + BUTTON_GAP), y, contentWidth - column * (WIDE_BUTTON_WIDTH + BUTTON_GAP), BUTTON_HEIGHT),
 			() -> ways + "-way", -1, () -> false,
 			() -> ways = ways % MAX_WAYS + 1,
 			() -> "Items per switch: click to cycle 1 to " + MAX_WAYS));
@@ -287,19 +309,189 @@ class FilterWindow extends Overlay implements MouseListener
 		useTab(tab);
 	}
 
+	private Setups.Setup setupFor(String activity, String style)
+	{
+		for (Setups.Setup setup : allSetups)
+		{
+			if (setup.group.equals(activity) && setup.name.equals(style))
+			{
+				return setup;
+			}
+		}
+		return null;
+	}
+
+	/** The category's activities: recently used first, then the rest in A-Z order. */
+	private List<String> activities()
+	{
+		java.util.TreeSet<String> all = new java.util.TreeSet<>();
+		for (Setups.Setup setup : allSetups)
+		{
+			if (setup.category().equals(category))
+			{
+				all.add(setup.group);
+			}
+		}
+		List<String> list = new ArrayList<>();
+		for (String r : recent)
+		{
+			if (all.remove(r))
+			{
+				list.add(r);
+			}
+		}
+		list.addAll(all);
+		return list;
+	}
+
+	private int recentCount(List<String> list)
+	{
+		int n = 0;
+		while (n < list.size() && recent.contains(list.get(n)))
+		{
+			n++;
+		}
+		return n;
+	}
+
+	private void pickActivity(String picked)
+	{
+		activity = picked.equals(activity) ? null : picked;
+		if (activity != null)
+		{
+			recent.remove(activity);
+			recent.addFirst(activity);
+			while (recent.size() > RECENT_MAX)
+			{
+				recent.removeLast();
+			}
+		}
+	}
+
+	private void drawList(Graphics2D g, Point origin)
+	{
+		Rectangle box = new Rectangle(listArea);
+		box.translate(origin.x, origin.y);
+		g.setColor(new Color(0x2b251c));
+		g.fillRect(box.x, box.y, box.width, box.height);
+		g.setColor(BUTTON_EDGE);
+		g.drawRect(box.x, box.y, box.width - 1, box.height - 1);
+
+		List<String> list = activities();
+		int recents = recentCount(list);
+		listScroll = Math.max(0, Math.min(listScroll, list.size() - LIST_ROWS));
+		FontMetrics fm = g.getFontMetrics();
+		if (list.isEmpty())
+		{
+			shadowText(g, category + ": coming soon", box.x + 6, box.y + 13, Color.GRAY);
+		}
+		for (int i = 0; i < LIST_ROWS && listScroll + i < list.size(); i++)
+		{
+			int index = listScroll + i;
+			String name = list.get(index);
+			Rectangle row = new Rectangle(box.x + 1, box.y + 1 + i * LIST_ROW_HEIGHT, box.width - SCROLLBAR_WIDTH - 2, LIST_ROW_HEIGHT);
+			boolean over = mouse != null && row.contains(mouse);
+			if (name.equals(activity))
+			{
+				g.setColor(BUTTON_ON);
+				g.fillRect(row.x, row.y, row.width, row.height);
+			}
+			else if (over)
+			{
+				g.setColor(BUTTON_HOVER);
+				g.fillRect(row.x, row.y, row.width, row.height);
+			}
+			int textY = row.y + (row.height + fm.getAscent()) / 2 - 1;
+			shadowText(g, name, row.x + 5, textY, name.equals(activity) ? Color.WHITE : ORANGE);
+			if (index < recents)
+			{
+				String tag = "recent";
+				shadowText(g, tag, row.x + row.width - fm.stringWidth(tag) - 5, textY, Color.GRAY);
+			}
+		}
+
+		// Scrollbar: a track with a thumb sized to the visible share of the list.
+		Rectangle track = new Rectangle(box.x + box.width - SCROLLBAR_WIDTH - 1, box.y + 1, SCROLLBAR_WIDTH, box.height - 2);
+		g.setColor(new Color(0x1e1a14));
+		g.fillRect(track.x, track.y, track.width, track.height);
+		if (list.size() > LIST_ROWS)
+		{
+			int thumbHeight = Math.max(12, track.height * LIST_ROWS / list.size());
+			int thumbY = track.y + (track.height - thumbHeight) * listScroll / (list.size() - LIST_ROWS);
+			g.setColor(BUTTON_LIGHT);
+			g.fillRect(track.x + 1, thumbY, track.width - 2, thumbHeight);
+		}
+	}
+
+	/** Handles a click in the activity list; true if it was one. */
+	private boolean clickList(Point p, Point origin)
+	{
+		Rectangle box = new Rectangle(listArea);
+		box.translate(origin.x, origin.y);
+		if (!box.contains(p))
+		{
+			return false;
+		}
+		List<String> list = activities();
+		int index = listScroll + (p.y - box.y - 1) / LIST_ROW_HEIGHT;
+		if (p.x < box.x + box.width - SCROLLBAR_WIDTH - 1 && index >= 0 && index < list.size())
+		{
+			pickActivity(list.get(index));
+		}
+		else if (p.x >= box.x + box.width - SCROLLBAR_WIDTH - 1)
+		{
+			// Scrollbar: click above or below the middle to page.
+			listScroll += p.y < box.y + box.height / 2 ? -LIST_ROWS : LIST_ROWS;
+		}
+		return true;
+	}
+
+	@Override
+	public java.awt.event.MouseWheelEvent mouseWheelMoved(java.awt.event.MouseWheelEvent e)
+	{
+		if (!showing() || tab != Tab.SETUPS || listArea == null)
+		{
+			return e;
+		}
+		Rectangle b = bounds();
+		if (!b.contains(e.getPoint()))
+		{
+			return e;
+		}
+		Point origin = setupsOrigin(b);
+		Rectangle box = new Rectangle(listArea);
+		box.translate(origin.x, origin.y);
+		if (box.contains(e.getPoint()))
+		{
+			listScroll += e.getWheelRotation();
+		}
+		// Over the window the wheel never scrolls the bank or zooms the camera.
+		e.consume();
+		return e;
+	}
+
+	private Point setupsOrigin(Rectangle b)
+	{
+		Point tabsOrigin = contentOrigin(b);
+		return new Point(tabsOrigin.x, tabsOrigin.y + TAB_SPACE);
+	}
+
 	/** The switch setups to show with the main one, each as {@link #ways()} items. */
 	List<Setups.Setup> activeSwitches()
 	{
-		Setups.Setup main = activeSetup();
 		List<Setups.Setup> active = new ArrayList<>();
-		for (Setups.Setup s : switches)
+		if (activeSetup() == null)
 		{
-			if (main != null && s != main && s.group.equals(main.group))
+			return active;
+		}
+		for (String style : STYLES)
+		{
+			Setups.Setup s = setupFor(activity, style);
+			if (s != null && switchStyles.contains(style) && !style.equals(mainStyle))
 			{
 				active.add(s);
 			}
 		}
-		active.sort(java.util.Comparator.comparing(s -> s.name));
 		return active;
 	}
 
@@ -311,7 +503,7 @@ class FilterWindow extends Overlay implements MouseListener
 	/** The setup to show, or null when the Setups tab isn't in use. */
 	Setups.Setup activeSetup()
 	{
-		return open && tab == Tab.SETUPS ? selectedSetup : null;
+		return open && tab == Tab.SETUPS && activity != null ? setupFor(activity, mainStyle) : null;
 	}
 
 	/** Lines shown under the setup buttons: slots the bank has nothing for. */
@@ -428,8 +620,8 @@ class FilterWindow extends Overlay implements MouseListener
 		if (!open)
 		{
 			filter.clear();
-			selectedSetup = null;
-			switches.clear();
+			activity = null;
+			switchStyles.clear();
 		}
 		onChange.run();
 	}
@@ -501,7 +693,9 @@ class FilterWindow extends Overlay implements MouseListener
 		if (tab == Tab.SETUPS)
 		{
 			int y = origin.y + notesTop + 11;
-			List<String> lines = selectedSetup == null ? List.of("Pick a setup to see the best gear you own for it.") : notes;
+			drawList(g, origin);
+			List<String> lines = activity == null ? List.of("Pick an activity to see the best gear you own for it.")
+				: activeSetup() == null ? List.of(activity + " has no " + mainStyle.toLowerCase() + " setup.") : notes;
 			FontMetrics small = g.getFontMetrics();
 			for (String note : lines)
 			{
@@ -768,6 +962,11 @@ class FilterWindow extends Overlay implements MouseListener
 			}
 		}
 		Point origin = new Point(tabsOrigin.x, tabsOrigin.y + TAB_SPACE);
+		if (tab == Tab.SETUPS && listArea != null && clickList(p, origin))
+		{
+			onChange.run();
+			return e;
+		}
 		for (Control control : controls)
 		{
 			if (!control.visible.getAsBoolean())

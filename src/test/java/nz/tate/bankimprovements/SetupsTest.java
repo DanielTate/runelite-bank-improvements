@@ -165,6 +165,17 @@ public class SetupsTest
 	}
 
 	@Test
+	public void equallyRankedItemsAreDecidedByTheStatGoal()
+	{
+		Setups.Setup toa = Setups.load(new Gson()).setups.stream()
+			.filter(x -> x.group.equals("Tombs of Amascut") && x.name.equals("Melee")).findFirst().orElseThrow();
+		List<String> bank = Arrays.asList("Dragon boots|10|false|4|0", "Aranea boots|10|false|5|0");
+		Setups.Result<String> r = Setups.pick(toa, bank, SetupsTest::name, SetupsTest::info);
+		assertTrue(picks(r).contains("feet=Aranea boots"));
+		assertTrue(Setups.matchesEntry("Dragon boots / Aranea boots", "Aranea boots"));
+	}
+
+	@Test
 	public void twoHandedWeaponMeansNoShield()
 	{
 		Setups.Result<String> r = pick("Ranged", "Twisted bow|3|true|0|0", "Twisted buckler");

@@ -39,6 +39,14 @@ final class Setups
 		{
 			return group + " - " + name;
 		}
+
+		/** "Raids", "Bosses" or "Monsters": the Setups tab's category for this setup. */
+		String category;
+
+		String category()
+		{
+			return category == null ? "Raids" : category;
+		}
 	}
 
 	/**
@@ -116,10 +124,12 @@ final class Setups
 	{
 		Result<T> result = new Result<>();
 		Map<String, T> picked = new LinkedHashMap<>();
+		BankFilter goal = goal(setup);
+		java.util.function.ToDoubleFunction<T> score = item -> goal == null ? 0 : goal.score(info.apply(item));
 		for (String slot : SLOT_ORDER)
 		{
 			List<String> wanted = setup.slots.getOrDefault(slot, Collections.emptyList());
-			T best = best(wanted, owned, name);
+			T best = best(wanted, owned, name, score);
 			if (best != null)
 			{
 				picked.put(slot, best);
@@ -131,7 +141,7 @@ final class Setups
 			Map<String, T> setPicks = new LinkedHashMap<>();
 			for (Map.Entry<String, List<String>> slot : set.slots.entrySet())
 			{
-				T item = best(slot.getValue(), owned, name);
+				T item = best(slot.getValue(), owned, name, score);
 				if (item != null)
 				{
 					setPicks.put(slot.getKey(), item);
@@ -142,7 +152,7 @@ final class Setups
 			for (Map.Entry<String, List<String>> slot : set.unless.entrySet())
 			{
 				T current = picked.get(slot.getKey());
-				beaten |= current != null && slot.getValue().stream().anyMatch(l -> nameMatches(l, name.apply(current)));
+				beaten |= current != null && slot.getValue().stream().anyMatch(l -> matchesEntry(l, name.apply(current)));
 			}
 			if (complete && !beaten)
 			{
@@ -153,7 +163,6 @@ final class Setups
 		}
 
 		T weapon = picked.get("weapon");
-		BankFilter goal = goal(setup);
 		if (weapon == null && goal != null)
 		{
 			weapon = suggest(goal, "weapon", owned, info, picked);
@@ -192,7 +201,7 @@ final class Setups
 		}
 		for (String spec : setup.specs)
 		{
-			T item = best(Collections.singletonList(spec), owned, name);
+			T item = best(Collections.singletonList(spec), owned, name, score);
 			if (item != null && !picked.containsValue(item))
 			{
 				picked.put("spec:" + spec, item);
@@ -375,16 +384,41 @@ final class Setups
 		return best;
 	}
 
-	private static <T> T best(List<String> wanted, List<T> owned, Function<T, String> name)
+	/**
+	 * A list entry's names. "Dragon boots / Aranea boots" is one entry of items the wiki ranks
+	 * equal; which of them to use is left to the stat goal.
+	 */
+	static List<String> names(String entry)
 	{
-		for (String listed : wanted)
+		List<String> names = new ArrayList<>();
+		for (String name : entry.split(" / "))
 		{
+			names.add(name.trim());
+		}
+		return names;
+	}
+
+	static boolean matchesEntry(String entry, String actual)
+	{
+		return names(entry).stream().anyMatch(n -> nameMatches(n, actual));
+	}
+
+	/** The owned item from the first entry that has one; ties within an entry go to the higher score. */
+	private static <T> T best(List<String> wanted, List<T> owned, Function<T, String> name, java.util.function.ToDoubleFunction<T> score)
+	{
+		for (String entry : wanted)
+		{
+			T best = null;
 			for (T item : owned)
 			{
-				if (nameMatches(listed, name.apply(item)))
+				if (matchesEntry(entry, name.apply(item)) && (best == null || score.applyAsDouble(item) > score.applyAsDouble(best)))
 				{
-					return item;
+					best = item;
 				}
+			}
+			if (best != null)
+			{
+				return best;
 			}
 		}
 		return null;

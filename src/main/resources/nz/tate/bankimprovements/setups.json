@@ -6,15 +6,11 @@
       "name": "Melee",
       "slots": {
         "head": [
-          "Torva full helm",
-          "Oathplate helm",
-          "Neitiznot faceguard",
-          "Inquisitor's great helm",
+          "Torva full helm / Oathplate helm",
+          "Neitiznot faceguard / Inquisitor's great helm",
           "Serpentine helm",
           "Blood Moon helm",
-          "Helm of Neitiznot",
-          "Eclipse Moon helm",
-          "Blue Moon helm"
+          "Helm of Neitiznot / Eclipse Moon helm / Blue Moon helm"
         ],
         "cape": [
           "Infernal cape",
@@ -23,28 +19,21 @@
         "neck": [
           "Amulet of rancour",
           "Amulet of torture",
-          "Amulet of blood fury",
-          "Amulet of fury"
+          "Amulet of blood fury / Amulet of fury"
         ],
         "weapon": [
           "Scythe of vitur",
           "Dragon hunter lance",
           "Soulreaper axe",
-          "Ghrazi rapier",
-          "Blade of saeldor",
+          "Ghrazi rapier / Blade of saeldor",
           "Dual macuahuitl",
-          "Noxious halberd",
-          "Abyssal tentacle",
-          "Abyssal whip",
-          "Zamorakian hasta"
+          "Noxious halberd / Abyssal tentacle",
+          "Abyssal whip / Zamorakian hasta"
         ],
         "body": [
-          "Torva platebody",
-          "Oathplate chest",
-          "Inquisitor's hauberk",
-          "Bandos chestplate",
-          "Blood Moon chestplate",
-          "Fighter torso",
+          "Torva platebody / Oathplate chest",
+          "Inquisitor's hauberk / Bandos chestplate",
+          "Blood Moon chestplate / Fighter torso",
           "Eclipse Moon chestplate",
           "Blue Moon chestplate"
         ],
@@ -53,13 +42,10 @@
           "Dragon defender"
         ],
         "legs": [
-          "Torva platelegs",
-          "Oathplate legs",
+          "Torva platelegs / Oathplate legs",
           "Inquisitor's plateskirt",
-          "Bandos tassets",
-          "Blood Moon tassets",
-          "Eclipse Moon tassets",
-          "Blue Moon tassets"
+          "Bandos tassets / Blood Moon tassets",
+          "Eclipse Moon tassets / Blue Moon tassets"
         ],
         "hands": [
           "Ferocious gloves",
@@ -120,15 +106,15 @@
             ]
           }
         }
-      ]
+      ],
+      "category": "Raids"
     },
     {
       "group": "Chambers of Xeric",
       "name": "Ranged",
       "slots": {
         "head": [
-          "Masori mask (f)",
-          "Masori mask",
+          "Masori mask (f) / Masori mask",
           "Armadyl helmet",
           "Crystal helm",
           "Eclipse Moon helm"
@@ -144,32 +130,23 @@
           "Amulet of fury"
         ],
         "ammo": [
-          "Seeking dragon arrow",
-          "Ruby dragon bolts (e)",
-          "Diamond ascension bolts (e)",
-          "Dragon arrow",
-          "Ruby bolts (e)",
+          "Seeking dragon arrow / Ruby dragon bolts (e) / Diamond ascension bolts (e)",
+          "Dragon arrow / Ruby bolts (e)",
           "Seeking amethyst arrow",
-          "Amethyst arrow",
-          "Atlatl dart"
+          "Amethyst arrow / Atlatl dart"
         ],
         "weapon": [
           "Twisted bow",
-          "Dragon hunter crossbow",
-          "Zaryte crossbow",
+          "Dragon hunter crossbow / Zaryte crossbow",
           "Toxic blowpipe",
           "Bow of faerdhinen",
-          "Armadyl crossbow",
-          "Dragon crossbow",
-          "Rune crossbow",
-          "Eclipse atlatl"
+          "Armadyl crossbow / Dragon crossbow",
+          "Rune crossbow / Eclipse atlatl"
         ],
         "body": [
-          "Masori body (f)",
-          "Masori body",
+          "Masori body (f) / Masori body",
           "Armadyl chestplate",
-          "Crystal body",
-          "Blessed body",
+          "Crystal body / Blessed body",
           "Eclipse Moon chestplate",
           "Black d'hide body"
         ],
@@ -179,11 +156,9 @@
           "Odium ward"
         ],
         "legs": [
-          "Masori chaps (f)",
-          "Masori chaps",
+          "Masori chaps (f) / Masori chaps",
           "Armadyl chainskirt",
-          "Crystal legs",
-          "Blessed chaps",
+          "Crystal legs / Blessed chaps",
           "Eclipse Moon tassets",
           "Black d'hide chaps"
         ],
@@ -237,7 +212,8 @@
             ]
           }
         }
-      ]
+      ],
+      "category": "Raids"
     },
     {
       "group": "Chambers of Xeric",
@@ -246,10 +222,7 @@
         "head": [
           "Ancestral hat",
           "Virtus mask",
-          "Ahrim's hood",
-          "Blue Moon helm",
-          "Bloodbark helm",
-          "Dagon'hai hat",
+          "Ahrim's hood / Blue Moon helm / Bloodbark helm / Dagon'hai hat",
           "Mystic hat"
         ],
         "cape": [
@@ -265,8 +238,7 @@
           "Tumeken's shadow",
           "Eye of ayak",
           "Zorya's tome",
-          "Sanguinesti staff",
-          "Dragon hunter wand",
+          "Sanguinesti staff / Dragon hunter wand",
           "Trident of the swamp",
           "Trident of the seas",
           "Warped sceptre"
@@ -274,30 +246,20 @@
         "body": [
           "Ancestral robe top",
           "Virtus robe top",
-          "Ahrim's robetop",
-          "Blue Moon chestplate",
-          "Bloodbark body",
-          "Dagon'hai robe top",
+          "Ahrim's robetop / Blue Moon chestplate / Bloodbark body / Dagon'hai robe top",
           "Mystic robe top"
         ],
         "shield": [
-          "Elidinis' ward (f)",
-          "Tome of earth",
+          "Elidinis' ward (f) / Tome of earth",
           "Tome of fire",
-          "Arcane spirit shield",
-          "Elidinis' ward",
-          "Ancient wyvern shield",
-          "Mage's book",
-          "Malediction ward",
+          "Arcane spirit shield / Elidinis' ward",
+          "Ancient wyvern shield / Mage's book / Malediction ward",
           "Book of the dead"
         ],
         "legs": [
           "Ancestral robe bottom",
           "Virtus robe bottom",
-          "Ahrim's robeskirt",
-          "Blue Moon tassets",
-          "Bloodbark legs",
-          "Dagon'hai robe bottom",
+          "Ahrim's robeskirt / Blue Moon tassets / Bloodbark legs / Dagon'hai robe bottom",
           "Mystic robe bottom"
         ],
         "hands": [
@@ -346,19 +308,17 @@
             ]
           }
         }
-      ]
+      ],
+      "category": "Raids"
     },
     {
       "group": "Theatre of Blood",
       "name": "Melee",
       "slots": {
         "head": [
-          "Torva full helm",
-          "Oathplate helm",
-          "Neitiznot faceguard",
-          "Serpentine helm",
-          "Blood Moon helm",
-          "Helm of Neitiznot"
+          "Torva full helm / Oathplate helm",
+          "Neitiznot faceguard / Serpentine helm",
+          "Blood Moon helm / Helm of Neitiznot"
         ],
         "cape": [
           "Infernal cape",
@@ -372,18 +332,13 @@
         ],
         "weapon": [
           "Scythe of vitur",
-          "Soulreaper axe",
-          "Blade of saeldor",
-          "Osmumten's fang",
-          "Abyssal tentacle",
-          "Noxious halberd",
+          "Soulreaper axe / Blade of saeldor / Osmumten's fang",
+          "Abyssal tentacle / Noxious halberd",
           "Abyssal whip"
         ],
         "body": [
-          "Torva platebody",
-          "Oathplate chest",
-          "Bandos chestplate",
-          "Blood Moon chestplate",
+          "Torva platebody / Oathplate chest",
+          "Bandos chestplate / Blood Moon chestplate",
           "Fighter torso"
         ],
         "shield": [
@@ -391,10 +346,8 @@
           "Dragon defender"
         ],
         "legs": [
-          "Torva platelegs",
-          "Oathplate legs",
-          "Bandos tassets",
-          "Blood Moon tassets",
+          "Torva platelegs / Oathplate legs",
+          "Bandos tassets / Blood Moon tassets",
           "Obsidian platelegs"
         ],
         "hands": [
@@ -457,7 +410,8 @@
             ]
           }
         }
-      ]
+      ],
+      "category": "Raids"
     },
     {
       "group": "Theatre of Blood",
@@ -477,8 +431,7 @@
           "Necklace of anguish"
         ],
         "ammo": [
-          "Seeking dragon arrow",
-          "Diamond ascension bolts (e)",
+          "Seeking dragon arrow / Diamond ascension bolts (e)",
           "Dragon arrow",
           "Seeking amethyst arrow",
           "Amethyst arrow"
@@ -545,7 +498,8 @@
           },
           "unless": {}
         }
-      ]
+      ],
+      "category": "Raids"
     },
     {
       "group": "Theatre of Blood",
@@ -565,20 +519,15 @@
           "Occult necklace"
         ],
         "weapon": [
-          "Zorya's tome",
-          "Eye of ayak",
-          "Kodai wand",
-          "Nightmare staff",
+          "Zorya's tome / Eye of ayak",
+          "Kodai wand / Nightmare staff",
           "Sanguinesti staff",
           "Toxic staff of the dead",
           "Trident of the swamp",
-          "Ancient sceptre",
-          "Dragon hunter wand",
-          "Master wand"
+          "Ancient sceptre / Dragon hunter wand / Master wand"
         ],
         "body": [
-          "Ancestral robe top",
-          "Virtus robe top",
+          "Ancestral robe top / Virtus robe top",
           "Elite void top"
         ],
         "shield": [
@@ -587,8 +536,7 @@
           "Book of darkness"
         ],
         "legs": [
-          "Ancestral robe bottom",
-          "Virtus robe bottom",
+          "Ancestral robe bottom / Virtus robe bottom",
           "Elite void robe"
         ],
         "hands": [
@@ -644,7 +592,8 @@
             ]
           }
         }
-      ]
+      ],
+      "category": "Raids"
     },
     {
       "group": "Tombs of Amascut",
@@ -652,13 +601,10 @@
       "slots": {
         "head": [
           "Torva full helm",
-          "Neitiznot faceguard",
-          "Oathplate helm",
+          "Neitiznot faceguard / Oathplate helm",
           "Serpentine helm",
           "Blood Moon helm",
-          "Helm of Neitiznot",
-          "Eclipse Moon helm",
-          "Blue Moon helm"
+          "Helm of Neitiznot / Eclipse Moon helm / Blue Moon helm"
         ],
         "cape": [
           "Infernal cape",
@@ -675,21 +621,15 @@
         "weapon": [
           "Osmumten's fang",
           "Keris partisan of amascut",
-          "Keris partisan of breaching",
-          "Ghrazi rapier",
-          "Blade of saeldor",
-          "Zamorakian hasta",
+          "Keris partisan of breaching / Ghrazi rapier",
+          "Blade of saeldor / Zamorakian hasta",
           "Voidwaker",
           "Abyssal dagger",
-          "Dragon shortsword",
-          "Arkan blade"
+          "Dragon shortsword / Arkan blade"
         ],
         "body": [
           "Torva platebody",
-          "Bandos chestplate",
-          "Blood Moon chestplate",
-          "Fighter torso",
-          "Oathplate chest",
+          "Bandos chestplate / Blood Moon chestplate / Fighter torso / Oathplate chest",
           "Eclipse Moon chestplate",
           "Blue Moon chestplate",
           "Obsidian platebody"
@@ -700,9 +640,7 @@
         ],
         "legs": [
           "Torva platelegs",
-          "Bandos tassets",
-          "Blood Moon tassets",
-          "Oathplate legs",
+          "Bandos tassets / Blood Moon tassets / Oathplate legs",
           "Eclipse Moon tassets",
           "Blue Moon tassets",
           "Obsidian platelegs"
@@ -714,12 +652,10 @@
         "feet": [
           "Avernic treads (max)",
           "Primordial boots",
-          "Dragon boots",
-          "Aranea boots"
+          "Dragon boots / Aranea boots"
         ],
         "ring": [
-          "Lightbearer",
-          "Ultor ring",
+          "Lightbearer / Ultor ring",
           "Berserker ring (i)"
         ]
       },
@@ -767,15 +703,15 @@
             ]
           }
         }
-      ]
+      ],
+      "category": "Raids"
     },
     {
       "group": "Tombs of Amascut",
       "name": "Ranged",
       "slots": {
         "head": [
-          "Masori mask (f)",
-          "Masori mask",
+          "Masori mask (f) / Masori mask",
           "Crystal helm",
           "Eclipse Moon helm"
         ],
@@ -789,30 +725,22 @@
           "Necklace of anguish"
         ],
         "ammo": [
-          "Seeking dragon arrow",
-          "Ruby dragon bolts (e)",
-          "Dragon arrow",
-          "Seeking amethyst arrow",
-          "Ruby bolts (e)",
-          "Amethyst arrow",
-          "Atlatl dart"
+          "Seeking dragon arrow / Ruby dragon bolts (e)",
+          "Dragon arrow / Seeking amethyst arrow / Ruby bolts (e)",
+          "Amethyst arrow / Atlatl dart"
         ],
         "weapon": [
           "Twisted bow",
-          "Zaryte crossbow",
-          "Bow of faerdhinen",
-          "Armadyl crossbow",
-          "Dragon crossbow",
+          "Zaryte crossbow / Bow of faerdhinen",
+          "Armadyl crossbow / Dragon crossbow",
           "Eclipse atlatl",
           "Rune crossbow"
         ],
         "body": [
-          "Masori body (f)",
-          "Masori body",
+          "Masori body (f) / Masori body",
           "Crystal body",
           "Eclipse Moon chestplate",
-          "Blessed body",
-          "Karil's leathertop",
+          "Blessed body / Karil's leathertop",
           "Black d'hide body"
         ],
         "shield": [
@@ -821,12 +749,10 @@
           "Odium ward"
         ],
         "legs": [
-          "Masori chaps (f)",
-          "Masori chaps",
+          "Masori chaps (f) / Masori chaps",
           "Crystal legs",
           "Eclipse Moon tassets",
-          "Blessed chaps",
-          "Karil's leatherskirt",
+          "Blessed chaps / Karil's leatherskirt",
           "Black d'hide chaps"
         ],
         "hands": [
@@ -838,8 +764,7 @@
           "Pegasian boots"
         ],
         "ring": [
-          "Venator ring",
-          "Lightbearer"
+          "Venator ring / Lightbearer"
         ]
       },
       "specs": [
@@ -879,7 +804,8 @@
             ]
           }
         }
-      ]
+      ],
+      "category": "Raids"
     },
     {
       "group": "Tombs of Amascut",
@@ -888,8 +814,7 @@
         "head": [
           "Ancestral hat",
           "Virtus mask",
-          "Ahrim's hood",
-          "Blue Moon helm"
+          "Ahrim's hood / Blue Moon helm"
         ],
         "cape": [
           "Imbued guthix cape",
@@ -903,8 +828,7 @@
           "Tumeken's shadow",
           "Eye of ayak",
           "Zorya's tome",
-          "Sanguinesti staff",
-          "Trident of the swamp",
+          "Sanguinesti staff / Trident of the swamp",
           "Trident of the seas",
           "Accursed sceptre",
           "Warped sceptre"
@@ -912,30 +836,21 @@
         "body": [
           "Ancestral robe top",
           "Virtus robe top",
-          "Ahrim's robetop",
-          "Blue Moon chestplate",
-          "Dagon'hai robe top",
-          "Infinity top",
-          "Bloodbark body",
+          "Ahrim's robetop / Blue Moon chestplate",
+          "Dagon'hai robe top / Infinity top / Bloodbark body",
           "Mystic robe top"
         ],
         "shield": [
           "Elidinis' ward (f)",
-          "Arcane spirit shield",
-          "Elidinis' ward",
-          "Malediction ward",
-          "Ancient wyvern shield",
-          "Mage's book",
+          "Arcane spirit shield / Elidinis' ward",
+          "Malediction ward / Ancient wyvern shield / Mage's book",
           "Book of the dead"
         ],
         "legs": [
           "Ancestral robe bottom",
           "Virtus robe bottom",
-          "Ahrim's robeskirt",
-          "Blue Moon tassets",
-          "Dagon'hai robe bottom",
-          "Infinity bottoms",
-          "Bloodbark legs",
+          "Ahrim's robeskirt / Blue Moon tassets",
+          "Dagon'hai robe bottom / Infinity bottoms / Bloodbark legs",
           "Mystic robe bottom"
         ],
         "hands": [
@@ -948,8 +863,7 @@
           "Eternal boots"
         ],
         "ring": [
-          "Magus ring",
-          "Lightbearer",
+          "Magus ring / Lightbearer",
           "Seers ring (i)"
         ]
       },
@@ -988,7 +902,8 @@
             ]
           }
         }
-      ]
+      ],
+      "category": "Raids"
     }
   ]
 }

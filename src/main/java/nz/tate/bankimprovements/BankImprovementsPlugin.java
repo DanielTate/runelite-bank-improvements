@@ -262,6 +262,7 @@ public class BankImprovementsPlugin extends Plugin
 		overlayManager.add(statOverlay);
 		// First in line, so no other mouse listener can take the window's drags.
 		mouseManager.registerMouseListener(0, filterWindow);
+		mouseManager.registerMouseWheelListener(0, filterWindow);
 		clientThread.invokeLater(() -> widen(true));
 	}
 
@@ -272,6 +273,7 @@ public class BankImprovementsPlugin extends Plugin
 		overlayManager.remove(filterWindow);
 		overlayManager.remove(statOverlay);
 		mouseManager.unregisterMouseListener(filterWindow);
+		mouseManager.unregisterMouseWheelListener(filterWindow);
 		spriteManager.removeSpriteOverrides(Sprites.values());
 		clientThread.invokeLater(() ->
 		{
@@ -1755,7 +1757,7 @@ public class BankImprovementsPlugin extends Plugin
 				}
 				Owned current = targetSlots.get(slot);
 				List<String> wanted = target.slots.getOrDefault(slot, List.of());
-				boolean best = current != null && !wanted.isEmpty() && Setups.nameMatches(wanted.get(0), itemName(current.itemId));
+				boolean best = current != null && !wanted.isEmpty() && Setups.matchesEntry(wanted.get(0), itemName(current.itemId));
 				if (!best)
 				{
 					SetupCell ghost = ghost(target, slot, ownedNames, current == null
@@ -1808,7 +1810,7 @@ public class BankImprovementsPlugin extends Plugin
 		{
 			return null;
 		}
-		Integer id = itemIdFor(wanted.get(0));
+		Integer id = itemIdFor(Setups.names(wanted.get(0)).get(0));
 		if (id == null)
 		{
 			return null;
@@ -1816,7 +1818,7 @@ public class BankImprovementsPlugin extends Plugin
 		StringBuilder tip = new StringBuilder("<col=ff9040>" + setup.name + " " + slot + "</col>: " + why + "</br>Best first:");
 		for (String name : wanted)
 		{
-			boolean have = ownedNames.stream().anyMatch(n -> Setups.nameMatches(name, n));
+			boolean have = ownedNames.stream().anyMatch(n -> Setups.matchesEntry(name, n));
 			tip.append("</br>").append(have ? "<col=00ff00>" + name + " (you have)</col>" : name);
 		}
 		return new SetupCell(null, id, tip.toString());
