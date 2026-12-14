@@ -63,6 +63,12 @@ Launcher first).
    - Debugging: every blank action, item drag and drop is logged with a `[BANKDBG]` prefix
      (grid before, wanted index, aimed slot, then RESULT OK/WRONG + grid after). `::clearblanks`
      in chat clears every blank.
+4. **Filter window.** *Idea, not built.* A filter button at the top of the bank, next to the
+   spanner (settings) icon. It opens a new draggable window in the same style as game
+   windows like the bank. Inside are toggle icons, like the equipment-slot icons in the
+   player's equipment tab: head, cape, neck, ammo, weapon, body, shield, legs, hands, feet,
+   ring. Turning icons on shows only bank items that fit those slots. More filters will be
+   added later; it's meant as an interactive multi-filter.
 
 ## How the wide bank works
 
