@@ -566,11 +566,20 @@ public class BankImprovementsPlugin extends Plugin
 		}
 
 		List<Widget> visible = new ArrayList<>();
+		// The top of the bank's own layout, before the filter hides anything: filtered results
+		// start there, not where their first item happened to sit (which could be tabs down).
+		int bankTop = Integer.MAX_VALUE;
 		for (Widget child : children)
 		{
 			if (child == null || child.isSelfHidden() || blankRefs.containsKey(child))
 			{
 				continue;
+			}
+			if (isItem(child))
+			{
+				int[] memory = layoutMemory.get(child.getIndex());
+				boolean ours = memory != null && child.getOriginalX() == memory[2] && child.getOriginalY() == memory[3];
+				bankTop = Math.min(bankTop, ours ? memory[1] : child.getOriginalY());
 			}
 			if (filtering && (!isItem(child) || filterOn && !filter.matches(info.apply(child))))
 			{
@@ -642,6 +651,7 @@ public class BankImprovementsPlugin extends Plugin
 		{
 			return;
 		}
+		firstY = Math.min(firstY, bankTop);
 
 		int originalEnd = 0;
 		for (Widget w : visible)
