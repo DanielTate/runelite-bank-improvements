@@ -94,6 +94,11 @@ Launcher first).
      weapon + best shield added together, so it never pairs a 2h with a shield. The hands
      button (Any weapon / 1h + shield / 2-handed) forces a setup; it only affects weapons
      and shields, never other slots.
+   - Several stats at once (Dan picked weighted totals): each stat click cycles x1, x2, x3,
+     off; items rank by the weighted total (speed and weight count against). The green
+     number is the stat's value with one stat picked, else the total. So a fury can beat an
+     amulet of strength once defences count too.
+   - F2P only (Dan): hides members items (ItemComposition.isMembers).
    - Other filters that RuneLite data supports: weight (negative-weight gear), tradeable /
      untradeable, GE or HA value above an amount, two-handed / one-handed, attack speed,
      hide placeholders, stackable.

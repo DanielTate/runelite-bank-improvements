@@ -13,6 +13,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
+import java.util.function.IntSupplier;
 import java.util.function.Supplier;
 import javax.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
@@ -78,8 +79,15 @@ class FilterWindow extends Overlay implements MouseListener
 		final BooleanSupplier on;
 		final Runnable click;
 		final Supplier<String> tooltip;
+		// A stat's weight, drawn as "x2" or "x3" on the button; 0 or 1 draws nothing.
+		final IntSupplier badge;
 
 		Control(Rectangle area, Supplier<String> label, int sprite, BooleanSupplier on, Runnable click, Supplier<String> tooltip)
+		{
+			this(area, label, sprite, on, click, tooltip, () -> 0);
+		}
+
+		Control(Rectangle area, Supplier<String> label, int sprite, BooleanSupplier on, Runnable click, Supplier<String> tooltip, IntSupplier badge)
 		{
 			this.area = area;
 			this.label = label;
@@ -87,6 +95,7 @@ class FilterWindow extends Overlay implements MouseListener
 			this.on = on;
 			this.click = click;
 			this.tooltip = tooltip;
+			this.badge = badge;
 		}
 	}
 
@@ -112,8 +121,8 @@ class FilterWindow extends Overlay implements MouseListener
 	private static final int DOLL_HEIGHT = 4 * CELL_Y + TILE;
 	private static final int COLUMN_GAP = 14;
 
-	private static final int BUTTON_WIDTH = 46;
-	private static final int WIDE_BUTTON_WIDTH = 77;
+	private static final int BUTTON_WIDTH = 54;
+	private static final int WIDE_BUTTON_WIDTH = 92;
 	private static final int BUTTON_HEIGHT = 18;
 	private static final int BUTTON_GAP = 3;
 	private static final int LABEL_HEIGHT = 14;
@@ -198,7 +207,7 @@ class FilterWindow extends Overlay implements MouseListener
 		int[] columns = {x, x + WIDE_BUTTON_WIDTH + BUTTON_GAP, x + 2 * (WIDE_BUTTON_WIDTH + BUTTON_GAP)};
 		option(columns[0], y, () -> "Best per slot", () -> filter.bestPerSlot,
 			() -> filter.bestPerSlot = !filter.bestPerSlot,
-			() -> filter.stat == null ? "Pick a stat first: keeps only the best item in each slot" : "Keep only the best item in each slot");
+			() -> !filter.hasStats() ? "Pick a stat first: keeps only the best item in each slot" : "Keep only the best item in each slot");
 		option(columns[1], y, () -> "Stackable", () -> filter.stackableOnly,
 			() -> filter.stackableOnly = !filter.stackableOnly, () -> "Only stackable items");
 		option(columns[2], y, () -> "No placeholders", () -> filter.hidePlaceholders,
@@ -214,6 +223,8 @@ class FilterWindow extends Overlay implements MouseListener
 			() -> filter.priceStep = (filter.priceStep + 1) % BankFilter.PRICE_STEPS.length,
 			() -> "Click to cycle the lowest GE price per item");
 		y += BUTTON_HEIGHT + BUTTON_GAP;
+		option(columns[0], y, () -> "F2P only", () -> filter.freeToPlayOnly,
+			() -> filter.freeToPlayOnly = !filter.freeToPlayOnly, () -> "Only free-to-play items");
 		option(columns[2], y, () -> "Clear all", () -> false, filter::clear, () -> "Turn every filter off");
 		y += BUTTON_HEIGHT;
 
@@ -232,9 +243,12 @@ class FilterWindow extends Overlay implements MouseListener
 		{
 			BankFilter.Stat stat = stats[i];
 			Rectangle area = new Rectangle(x + (i - from) * (BUTTON_WIDTH + BUTTON_GAP), y, BUTTON_WIDTH, BUTTON_HEIGHT);
-			controls.add(new Control(area, () -> stat.label, -1, () -> filter.stat == stat,
-				() -> filter.stat = filter.stat == stat ? null : stat,
-				() -> filter.stat == stat ? "Stop sorting by " + stat.description : "Sort by " + stat.description + ", best first"));
+			controls.add(new Control(area, () -> stat.label, -1, () -> filter.weight(stat) > 0,
+				() -> filter.cycle(stat),
+				() -> filter.weight(stat) == 0 ? "Rank by " + stat.description + " (click again to weigh it more)"
+					: filter.weight(stat) < BankFilter.MAX_WEIGHT ? "Counts x" + filter.weight(stat) + " in the total: click for x" + (filter.weight(stat) + 1)
+					: "Counts x" + BankFilter.MAX_WEIGHT + " in the total: click to turn off",
+				() -> filter.weight(stat)));
 		}
 		return y + BUTTON_HEIGHT + BUTTON_GAP + 2;
 	}
@@ -384,8 +398,18 @@ class FilterWindow extends Overlay implements MouseListener
 		g.drawRect(r.x, r.y, r.width - 1, r.height - 1);
 		String text = control.label.get();
 		FontMetrics fm = g.getFontMetrics();
-		shadowText(g, text, r.x + (r.width - fm.stringWidth(text)) / 2, r.y + (r.height + fm.getAscent()) / 2 - 1,
-			on ? Color.WHITE : ORANGE);
+		int textY = r.y + (r.height + fm.getAscent()) / 2 - 1;
+		int badge = control.badge.getAsInt();
+		if (badge > 1)
+		{
+			String weight = "x" + badge;
+			int weightWidth = fm.stringWidth(weight);
+			int textX = r.x + (r.width - weightWidth - 2 - fm.stringWidth(text)) / 2;
+			shadowText(g, text, textX, textY, Color.WHITE);
+			shadowText(g, weight, r.x + r.width - weightWidth - 3, textY, Color.YELLOW);
+			return;
+		}
+		shadowText(g, text, r.x + (r.width - fm.stringWidth(text)) / 2, textY, on ? Color.WHITE : ORANGE);
 	}
 
 	private static void shadowText(Graphics2D g, String text, int x, int y, Color colour)

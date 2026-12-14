@@ -227,8 +227,6 @@ public class BankImprovementsPlugin extends Plugin
 	private static final int FILTER_BUTTON_SIZE = 20;
 	private static final int FILTER_BUTTON_GAP = 4;
 	private Widget filterButton;
-	// The stat the last layout sorted by, for the value drawn on each item.
-	private volatile BankFilter.Stat shownStat;
 
 	@Inject
 	private StatOverlay statOverlay;
@@ -615,9 +613,9 @@ public class BankImprovementsPlugin extends Plugin
 			// Searching: best matches first, bank order between equal matches.
 			order = Comparator.comparingInt((Widget w) -> searchRank(search, w)).thenComparing(bankOrder);
 		}
-		if (filter.stat != null)
+		if (filter.hasStats())
 		{
-			// A picked stat comes before everything else: best first.
+			// Picked stats come before everything else: best weighted total first.
 			Comparator<BankFilter.Info> byStat = filter.order();
 			order = Comparator.<Widget, BankFilter.Info>comparing(info, byStat).thenComparing(order);
 		}
@@ -635,7 +633,6 @@ public class BankImprovementsPlugin extends Plugin
 			}
 			visible = new ArrayList<>(kept);
 		}
-		shownStat = filter.stat;
 
 		int firstX = Integer.MAX_VALUE;
 		int firstY = Integer.MAX_VALUE;
@@ -1493,6 +1490,7 @@ public class BankImprovementsPlugin extends Plugin
 		ItemComposition item = itemManager.getItemComposition(id);
 		info.tradeable = item.isTradeable();
 		info.stackable = item.isStackable();
+		info.members = item.isMembers();
 		info.placeholder = w.getItemQuantity() == 0 || itemManager.getItemComposition(w.getItemId()).getPlaceholderTemplateId() != -1;
 		info.price = itemManager.getItemPrice(id);
 		ItemStats stats = itemManager.getItemStats(id);
@@ -1528,13 +1526,12 @@ public class BankImprovementsPlugin extends Plugin
 	/** The stat value to draw on a bank item, or null when no stat is picked or it doesn't apply. */
 	String statLabel(Widget item)
 	{
-		BankFilter.Stat stat = shownStat;
-		if (stat == null || item == null || item.getParentId() != InterfaceID.Bankmain.ITEMS || !isItem(item))
+		BankFilter filter = filterWindow.filter();
+		if (!filter.hasStats() || item == null || item.getParentId() != InterfaceID.Bankmain.ITEMS || !isItem(item))
 		{
 			return null;
 		}
-		BankFilter.Info info = filterInfo(item);
-		return stat.applies(info) ? stat.format(info) : null;
+		return filter.label(filterInfo(item));
 	}
 
 	private String itemName(int itemId)

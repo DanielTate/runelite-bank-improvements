@@ -32,7 +32,7 @@ public class BankFilterTest
 		assertTrue(f.matches(gear(9, 0)));
 		assertFalse(f.matches(gear(0, 5)));
 
-		f.stat = BankFilter.Stat.RANGED_STRENGTH;
+		f.weights.put(BankFilter.Stat.RANGED_STRENGTH, 1);
 		assertFalse("boots without ranged strength drop out", f.matches(gear(10, 0)));
 		assertTrue(f.matches(gear(10, 2)));
 	}
@@ -41,7 +41,7 @@ public class BankFilterTest
 	public void nonGearNeverMatchesAStat()
 	{
 		BankFilter f = new BankFilter();
-		f.stat = BankFilter.Stat.WEIGHT;
+		f.weights.put(BankFilter.Stat.WEIGHT, 1);
 		assertFalse(f.matches(new BankFilter.Info()));
 		assertTrue(f.matches(gear(10, 0)));
 	}
@@ -50,7 +50,7 @@ public class BankFilterTest
 	public void bestFirstAndOnePerSlot()
 	{
 		BankFilter f = new BankFilter();
-		f.stat = BankFilter.Stat.RANGED_STRENGTH;
+		f.weights.put(BankFilter.Stat.RANGED_STRENGTH, 1);
 		f.bestPerSlot = true;
 		List<BankFilter.Info> items = new ArrayList<>(Arrays.asList(gear(10, 2), gear(0, 3), gear(10, 5), gear(0, 1)));
 		items.sort(f.order());
@@ -69,7 +69,7 @@ public class BankFilterTest
 	private static List<Double> bestStrength(BankFilter.Info... items)
 	{
 		BankFilter f = new BankFilter();
-		f.stat = BankFilter.Stat.STRENGTH;
+		f.weights.put(BankFilter.Stat.STRENGTH, 1);
 		f.bestPerSlot = true;
 		List<BankFilter.Info> list = new ArrayList<>(Arrays.asList(items));
 		list.sort(f.order());
@@ -90,10 +90,30 @@ public class BankFilterTest
 	}
 
 	@Test
+	public void weightedTotalLetsAllRoundGearWin()
+	{
+		// Amulet of strength: +10 str. Fury: +8 str, +10 every attack, +15 every defence.
+		BankFilter.Info strengthAmulet = strength(2, false, 10);
+		BankFilter.Info fury = strength(2, false, 8);
+		fury.slashAttack = 10;
+		fury.slashDefence = 15;
+		BankFilter f = new BankFilter();
+		f.cycle(BankFilter.Stat.STRENGTH);
+		assertTrue(f.score(strengthAmulet) > f.score(fury));
+		f.cycle(BankFilter.Stat.SLASH_DEFENCE);
+		assertTrue(f.score(fury) > f.score(strengthAmulet));
+		f.cycle(BankFilter.Stat.STRENGTH);
+		f.cycle(BankFilter.Stat.STRENGTH);
+		assertEquals(3, f.weight(BankFilter.Stat.STRENGTH));
+		f.cycle(BankFilter.Stat.STRENGTH);
+		assertEquals("a fourth click turns it off", 0, f.weight(BankFilter.Stat.STRENGTH));
+	}
+
+	@Test
 	public void lighterFirstForWeight()
 	{
 		BankFilter f = new BankFilter();
-		f.stat = BankFilter.Stat.WEIGHT;
+		f.weights.put(BankFilter.Stat.WEIGHT, 1);
 		BankFilter.Info heavy = gear(4, 0);
 		heavy.weight = 9;
 		BankFilter.Info negative = gear(4, 0);
@@ -125,5 +145,8 @@ public class BankFilterTest
 		assertFalse(f.matches(bow));
 		f.priceStep = 2;
 		assertTrue(f.matches(bow));
+		f.freeToPlayOnly = true;
+		bow.members = true;
+		assertFalse(f.matches(bow));
 	}
 }

@@ -2,6 +2,7 @@ package nz.tate.bankimprovements;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -14,8 +15,8 @@ import java.util.function.ToDoubleFunction;
  * What the filter window has turned on, and whether an item passes it. Pure logic, so it can be
  * unit tested: the plugin turns each bank item into an {@link Info}.
  *
- * Slots combine with OR; every other group narrows further (AND). Picking a stat keeps only items
- * that have it and sorts them best first.
+ * Slots combine with OR; every other group narrows further (AND). Picking stats keeps only items
+ * that have one of them and ranks them by the weighted total, best first.
  */
 final class BankFilter
 {
@@ -132,34 +133,39 @@ final class BankFilter
 		double strength, rangedStrength, magicDamage, prayer, attackSpeed, weight;
 		boolean tradeable;
 		boolean stackable;
+		boolean members;
 		boolean placeholder;
 		long price;
 	}
 
 	final Set<Integer> slots = new HashSet<>();
-	Stat stat;
+	// Picked stats and their weights (1-3). Items rank by the weighted total.
+	final Map<Stat, Integer> weights = new EnumMap<>(Stat.class);
+	static final int MAX_WEIGHT = 3;
 	boolean bestPerSlot;
 	Trade trade = Trade.ANY;
 	Hands hands = Hands.ANY;
 	boolean stackableOnly;
 	boolean hidePlaceholders;
+	boolean freeToPlayOnly;
 	int priceStep;
 
 	boolean active()
 	{
-		return !slots.isEmpty() || stat != null || trade != Trade.ANY || hands != Hands.ANY
-			|| stackableOnly || hidePlaceholders || priceStep > 0;
+		return !slots.isEmpty() || hasStats() || trade != Trade.ANY || hands != Hands.ANY
+			|| stackableOnly || hidePlaceholders || freeToPlayOnly || priceStep > 0;
 	}
 
 	void clear()
 	{
 		slots.clear();
-		stat = null;
+		weights.clear();
 		bestPerSlot = false;
 		trade = Trade.ANY;
 		hands = Hands.ANY;
 		stackableOnly = false;
 		hidePlaceholders = false;
+		freeToPlayOnly = false;
 		priceStep = 0;
 	}
 
@@ -169,7 +175,7 @@ final class BankFilter
 		{
 			return false;
 		}
-		if (stat != null && !stat.applies(info))
+		if (hasStats() && !statsApply(info))
 		{
 			return false;
 		}
@@ -183,7 +189,7 @@ final class BankFilter
 		{
 			return false;
 		}
-		if (stackableOnly && !info.stackable || hidePlaceholders && info.placeholder)
+		if (stackableOnly && !info.stackable || hidePlaceholders && info.placeholder || freeToPlayOnly && info.members)
 		{
 			return false;
 		}
@@ -193,12 +199,74 @@ final class BankFilter
 	/** Best first for the picked stat; equal when no stat is picked, so other orders stand. */
 	Comparator<Info> order()
 	{
-		if (stat == null)
+		if (!hasStats())
 		{
 			return (a, b) -> 0;
 		}
-		Comparator<Info> byValue = Comparator.comparingDouble(stat.value);
-		return stat.lowerIsBetter() ? byValue : byValue.reversed();
+		return Comparator.comparingDouble(this::score).reversed();
+	}
+
+	boolean hasStats()
+	{
+		return !weights.isEmpty();
+	}
+
+	int weight(Stat stat)
+	{
+		return weights.getOrDefault(stat, 0);
+	}
+
+	/** Click on a stat: off, x1, x2, x3, off again. */
+	void cycle(Stat stat)
+	{
+		int next = (weight(stat) + 1) % (MAX_WEIGHT + 1);
+		if (next == 0)
+		{
+			weights.remove(stat);
+		}
+		else
+		{
+			weights.put(stat, next);
+		}
+	}
+
+	/** Whether any picked stat applies to the item: the items shown while stats are picked. */
+	boolean statsApply(Info info)
+	{
+		for (Stat stat : weights.keySet())
+		{
+			if (stat.applies(info))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * The weighted total, higher is better. Speed and weight count against an item, since less
+	 * of them is better.
+	 */
+	double score(Info info)
+	{
+		double total = 0;
+		for (Map.Entry<Stat, Integer> e : weights.entrySet())
+		{
+			double v = e.getKey().value.applyAsDouble(info) * e.getValue();
+			total += e.getKey().lowerIsBetter() ? -v : v;
+		}
+		return total;
+	}
+
+	/** What to draw on an item: the stat's own value when one is picked, else the total. */
+	String label(Info info)
+	{
+		if (weights.size() == 1)
+		{
+			Stat stat = weights.keySet().iterator().next();
+			return stat.applies(info) ? stat.format(info) : null;
+		}
+		return statsApply(info) ? String.format("%+.0f", score(info)) : null;
 	}
 
 	/**
@@ -209,7 +277,7 @@ final class BankFilter
 	 */
 	<T> List<T> keepBest(List<T> sorted, Function<T, Info> info)
 	{
-		if (!bestPerSlot || stat == null)
+		if (!bestPerSlot || !hasStats())
 		{
 			return sorted;
 		}
@@ -228,10 +296,9 @@ final class BankFilter
 		T shield = best.get(SHIELD_SLOT);
 		if (weapon != null && shield != null && info.apply(weapon).twoHanded)
 		{
-			double twoHanded = stat.value.applyAsDouble(info.apply(weapon));
-			double oneHanded = (bestOneHanded == null ? 0 : stat.value.applyAsDouble(info.apply(bestOneHanded)))
-				+ stat.value.applyAsDouble(info.apply(shield));
-			boolean twoHandedWins = stat.lowerIsBetter() ? twoHanded <= oneHanded : twoHanded >= oneHanded;
+			double twoHanded = score(info.apply(weapon));
+			double oneHanded = (bestOneHanded == null ? 0 : score(info.apply(bestOneHanded))) + score(info.apply(shield));
+			boolean twoHandedWins = twoHanded >= oneHanded;
 			if (twoHandedWins)
 			{
 				best.remove(SHIELD_SLOT);
