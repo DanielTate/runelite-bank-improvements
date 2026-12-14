@@ -78,10 +78,7 @@ public class BankImprovementsPlugin extends Plugin
 	private boolean rootPinned;
 	private final List<Widget> hiddenForSearch = new ArrayList<>();
 	private static final int BLANK_OUTLINE = 0x3e3a30;
-	// A swap blank: the bank's orange, mostly transparent, so it reads as marked but stays quiet.
-	private static final int SWAP_OUTLINE = 0xff981f;
-	private static final int SWAP_OPACITY = 120;
-	// Added to a cell's code when it's a swap blank: dropping an item on it swaps the two.
+	// Old saves marked "swap" blanks with this bit; swapping is gone, so it's only stripped.
 	private static final int SWAP_FLAG = 1 << 20;
 
 	// Blank layouts, each a set of grid codes: a blank cell is (row + 1) * 64 + column, a blank
@@ -666,10 +663,10 @@ public class BankImprovementsPlugin extends Plugin
 		}
 		else
 		{
-			blank.setAction(0, "Toggle swap");
-			blank.setAction(1, "Remove blank");
-			blank.setAction(2, "Remove blank row");
-			blank.setAction(3, "Remove blank column");
+			blank.setAction(0, "Remove blank");
+			blank.setAction(1, "Remove blank row");
+			blank.setAction(2, "Remove blank column");
+			blank.setAction(3, null);
 			// DRAG lets it be picked up and moved.
 			blank.setClickMask(WidgetConfig.transmitAction(0) | WidgetConfig.transmitAction(1)
 				| WidgetConfig.transmitAction(2) | WidgetConfig.transmitAction(3)
@@ -715,19 +712,13 @@ public class BankImprovementsPlugin extends Plugin
 		int cell = cellCode(ref.row, ref.column);
 		record("CLICK op " + op + " on " + (ref.columnBlank ? "column" : ref.swap ? "swap" : "normal")
 			+ " blank r" + ref.row + " c" + ref.column + " in tab " + tab);
-		if (ref.columnBlank || op == 4)
+		if (ref.columnBlank || op == 3)
 		{
 			// "Remove blank column": the column rule and every blank cell in this column.
 			removeCodes(tab, code -> baseCode(code) == ref.column
 				|| baseCode(code) >= GridFlow.MAX_COLUMNS && GridFlow.columnOf(baseCode(code)) == ref.column);
 		}
-		else if (op == 1)
-		{
-			// "Toggle swap": the same cell, the other kind of blank.
-			removeCodes(tab, code -> baseCode(code) == cell);
-			addCodes(tab, null, Collections.singleton(ref.swap ? cell : cell | SWAP_FLAG));
-		}
-		else if (op == 3)
+		else if (op == 2)
 		{
 			// "Remove blank row": every blank cell in this row of the tab.
 			removeCodes(tab, code -> baseCode(code) >= GridFlow.MAX_COLUMNS
@@ -756,7 +747,7 @@ public class BankImprovementsPlugin extends Plugin
 			int from = cellCode(ref.row, ref.column);
 			int to = cellCode(at.row, at.column);
 			removeCodes(sections.get(ref.section).tab, code -> baseCode(code) == from);
-			addCodes(sections.get(at.section).tab, target, Collections.singleton(ref.swap ? to | SWAP_FLAG : to));
+			addCodes(sections.get(at.section).tab, target, Collections.singleton(to));
 			saveLayouts();
 		}
 		bankSearch.layoutBank();
@@ -791,10 +782,6 @@ public class BankImprovementsPlugin extends Plugin
 				}
 				int cell = GridFlow.cell(base / GridFlow.MAX_COLUMNS - 1, base % GridFlow.MAX_COLUMNS);
 				cells.add(cell);
-				if (base != code)
-				{
-					swapCells.add(cell);
-				}
 			}
 		}
 	}
@@ -906,7 +893,7 @@ public class BankImprovementsPlugin extends Plugin
 	{
 		if (event.getActionParam1() == InterfaceID.Bankmain.ITEMS && event.getOption().startsWith("Remove blank"))
 		{
-			// Removing is right-click only: left-click on a blank toggles swap instead.
+			// Removing is right-click only, so a stray left-click never deletes a blank.
 			event.getMenuEntry().setDeprioritized(true);
 			return;
 		}
@@ -1054,12 +1041,13 @@ public class BankImprovementsPlugin extends Plugin
 		Set<Integer> cells = new HashSet<>(section.cells);
 		cells.remove(GridFlow.cell(ref.row, ref.column));
 
-		// A swap blank goes to the item's old cell, so nothing else moves.
+		// The blank goes to the item's old cell, so nothing else moves (Dan's pick over closing
+		// the gap, which slid every later item back one).
 		ItemCell from = itemCells.get(dragged.getIndex());
-		if (ref.swap && from != null && sections.get(from.section).editable)
+		if (from != null && sections.get(from.section).editable)
 		{
 			addCodes(sections.get(from.section).tab, dragged,
-				Collections.singleton(cellCode(from.row, from.column) | SWAP_FLAG));
+				Collections.singleton(cellCode(from.row, from.column)));
 			if (from.section == ref.section)
 			{
 				cells.add(GridFlow.cell(from.row, from.column));
@@ -1122,10 +1110,9 @@ public class BankImprovementsPlugin extends Plugin
 
 	private void styleBlank(Widget blank, BlankRef ref)
 	{
-		boolean swap = ref != null && ref.swap;
 		blank.setFilled(false);
-		blank.setTextColor(swap ? SWAP_OUTLINE : BLANK_OUTLINE);
-		blank.setOpacity(swap ? SWAP_OPACITY : 0);
+		blank.setTextColor(BLANK_OUTLINE);
+		blank.setOpacity(0);
 	}
 
 	// Debug recorder: blank actions, drops and their results go to the client log with a

@@ -31,13 +31,13 @@ Launcher first).
      / Row above (the item's row) / Column (every row of the tab) / Block WxH (top-left at
      the item; settings "Blank block width/height", default 3x5). Bottom of the menu, never
      the left-click.
-   - Left-click a blank -> "Toggle swap" (Dan): a swap blank has a faint orange outline
-     (0xff981f at opacity 120). Remove is right-click only: "Remove blank" / "Remove blank
-     row" / "Remove blank column" (every blank cell in that column, plus the column rule);
-     a column blank -> "Remove blank column". All deprioritised, never the left-click.
-   - Drop an item on a normal blank: the item replaces it (blank gone). On a swap blank: they
-     swap, the item takes the blank's cell and the swap blank takes the item's old cell, so
-     every other item stays put (unit tested). Swap flag saved as code | 1<<20.
+   - Remove is right-click only: "Remove blank" / "Remove blank row" / "Remove blank column"
+     (every blank cell in that column, plus the column rule); a column blank -> "Remove blank
+     column". All deprioritised, never the left-click.
+   - Drop an item on a blank: the item takes the blank's cell and a blank appears in the
+     item's old cell, so nothing else ever moves (Dan, 2026-12-14). Closing the gap instead
+     slid every later item back one cell. This replaced the "Toggle swap" blanks; old saved
+     swap bits (code | 1<<20) are ignored.
    - Drag a blank onto an item: the blank takes that item's cell.
    - Drop an item on a blank: the item really moves there and the blank goes (Dan's pick over
      screen-only). The freed cell is the k-th item cell of the tab, and the drop is aimed (via
