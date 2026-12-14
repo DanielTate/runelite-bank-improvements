@@ -119,7 +119,12 @@ Launcher first).
      Ancestral/Virtus). Thresholds are a judgement call, easy to change in setups.json.
    - Instead of "nothing from the list" (Dan): each setup has a stat goal ("aim": melee str
      x3 + attacks; ranged rstr x3 + ranged attack; magic dmg x3 + magic attack). A slot with
-     nothing listed owned gets the best owned item for that goal, noted as a suggestion. A tab in the
+     nothing listed owned gets the best owned item for that goal, noted as a suggestion.
+   - Switches (Dan): an N-way switch = N items swapped in one go. Pick the main setup, then
+     "Switch to" one or more other setups of the same raid, and N (1-8, cycle button,
+     default 3). The bank shows the main gear, then each switch's items. Order: weapon first,
+     then differing pieces of a set both setups use (void helm), then slots by gain for the
+     switch's stat goal. Items the same in both setups are never switches. A tab in the
    filter window: search a monster, or pick a raid/boss, and see the best gear you own for
    it. No wiki lookups inside the plugin (Dan): the wiki is only for research, and its data
    is bundled with the plugin as files.

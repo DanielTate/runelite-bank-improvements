@@ -202,6 +202,65 @@ final class Setups
 		return result;
 	}
 
+	/** The setup's gear by slot, without spec weapons. */
+	static <T> Map<String, T> bySlot(Result<T> result)
+	{
+		Map<String, T> slots = new LinkedHashMap<>();
+		for (Map.Entry<String, T> pick : result.picks)
+		{
+			if (!pick.getKey().equals("spec"))
+			{
+				slots.put(pick.getKey(), pick.getValue());
+			}
+		}
+		return slots;
+	}
+
+	/**
+	 * The items to swap in, at most {@code ways} of them, to go from the base setup to the
+	 * switch setup. The weapon comes first (it's what changes the style), then pieces of a set
+	 * both use that differ (a void helm: the set's bonus needs it, whatever its stats), then
+	 * the slots that gain most for the switch's stat goal.
+	 */
+	static <T> List<Map.Entry<String, T>> switchItems(Result<T> base, Result<T> target, Setup targetSetup, int ways, Function<T, BankFilter.Info> info)
+	{
+		Map<String, T> from = bySlot(base);
+		Map<String, T> to = bySlot(target);
+		BankFilter goal = goal(targetSetup);
+		java.util.Set<String> setSlots = new java.util.HashSet<>();
+		if (target.setUsed != null && target.setUsed.equals(base.setUsed))
+		{
+			for (GearSet set : targetSetup.sets)
+			{
+				if (set.name.equals(target.setUsed))
+				{
+					setSlots.addAll(set.slots.keySet());
+				}
+			}
+		}
+		List<Map.Entry<String, T>> candidates = new ArrayList<>();
+		for (Map.Entry<String, T> slot : to.entrySet())
+		{
+			if (slot.getValue() != from.get(slot.getKey()))
+			{
+				candidates.add(slot);
+			}
+		}
+		java.util.function.ToDoubleFunction<Map.Entry<String, T>> gain = e ->
+		{
+			if (goal == null)
+			{
+				return 0;
+			}
+			T old = from.get(e.getKey());
+			return goal.score(info.apply(e.getValue())) - (old == null ? 0 : goal.score(info.apply(old)));
+		};
+		java.util.function.ToIntFunction<Map.Entry<String, T>> must = e ->
+			e.getKey().equals("weapon") ? 0 : setSlots.contains(e.getKey()) ? 1 : 2;
+		candidates.sort(java.util.Comparator.comparingInt(must).thenComparing(java.util.Comparator.comparingDouble(gain).reversed()));
+		return candidates.subList(0, Math.min(ways, candidates.size()));
+	}
+
 	private static BankFilter goal(Setup setup)
 	{
 		if (setup.aim.isEmpty())

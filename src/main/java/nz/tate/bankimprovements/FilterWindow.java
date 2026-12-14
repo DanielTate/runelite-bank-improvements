@@ -81,6 +81,7 @@ class FilterWindow extends Overlay implements MouseListener
 		final Supplier<String> tooltip;
 		// A stat's weight, drawn as "x2" or "x3" on the button; 0 or 1 draws nothing.
 		final IntSupplier badge;
+		BooleanSupplier visible = () -> true;
 
 		Control(Rectangle area, Supplier<String> label, int sprite, BooleanSupplier on, Runnable click, Supplier<String> tooltip)
 		{
@@ -177,6 +178,9 @@ class FilterWindow extends Overlay implements MouseListener
 	private List<Label> labels;
 	private final List<Control> tabButtons = new ArrayList<>();
 	private Setups.Setup selectedSetup;
+	private final java.util.Set<Setups.Setup> switches = new java.util.HashSet<>();
+	private int ways = 3;
+	static final int MAX_WAYS = 8;
 	private int notesTop;
 	private volatile List<String> notes = new ArrayList<>();
 	private int contentWidth;
@@ -249,11 +253,59 @@ class FilterWindow extends Overlay implements MouseListener
 				() -> selectedSetup == setup ? "Stop showing this setup" : "Show the best gear you own for " + setup.title()));
 			column++;
 		}
+		y += BUTTON_HEIGHT + BUTTON_GAP + 4;
+
+		// Switches: other setups of the main setup's group, swapped to N items at a time.
+		labels.add(new Label("Switch to (shown after the main setup)", 0, y));
+		y += LABEL_HEIGHT;
+		Map<String, Integer> columnInGroup = new HashMap<>();
+		for (Setups.Setup setup : setups)
+		{
+			int c = columnInGroup.merge(setup.group, 1, Integer::sum) - 1;
+			Control control = new Control(new Rectangle(c * (WIDE_BUTTON_WIDTH + BUTTON_GAP), y, WIDE_BUTTON_WIDTH, BUTTON_HEIGHT),
+				() -> setup.name, -1, () -> switches.contains(setup),
+				() ->
+				{
+					if (!switches.remove(setup))
+					{
+						switches.add(setup);
+					}
+				},
+				() -> (switches.contains(setup) ? "Stop showing " : "Show ") + ways + " items to switch to " + setup.name);
+			control.visible = () -> selectedSetup != null && selectedSetup != setup && selectedSetup.group.equals(setup.group);
+			controls.add(control);
+		}
+		y += BUTTON_HEIGHT + BUTTON_GAP;
+		controls.add(new Control(new Rectangle(0, y, WIDE_BUTTON_WIDTH, BUTTON_HEIGHT),
+			() -> ways + "-way", -1, () -> false,
+			() -> ways = ways % MAX_WAYS + 1,
+			() -> "Items per switch: click to cycle 1 to " + MAX_WAYS));
 		y += BUTTON_HEIGHT + BUTTON_GAP + 6;
 		notesTop = y;
 		// Room for a note per slot.
-		contentHeight = Math.max(contentHeight, notesTop + (Setups.SLOT_ORDER.size() + 2) * 14);
+		contentHeight = Math.max(contentHeight, notesTop + (Setups.SLOT_ORDER.size() + 6) * 14);
 		useTab(tab);
+	}
+
+	/** The switch setups to show with the main one, each as {@link #ways()} items. */
+	List<Setups.Setup> activeSwitches()
+	{
+		Setups.Setup main = activeSetup();
+		List<Setups.Setup> active = new ArrayList<>();
+		for (Setups.Setup s : switches)
+		{
+			if (main != null && s != main && s.group.equals(main.group))
+			{
+				active.add(s);
+			}
+		}
+		active.sort(java.util.Comparator.comparing(s -> s.name));
+		return active;
+	}
+
+	int ways()
+	{
+		return ways;
 	}
 
 	/** The setup to show, or null when the Setups tab isn't in use. */
@@ -377,6 +429,7 @@ class FilterWindow extends Overlay implements MouseListener
 		{
 			filter.clear();
 			selectedSetup = null;
+			switches.clear();
 		}
 		onChange.run();
 	}
@@ -449,10 +502,14 @@ class FilterWindow extends Overlay implements MouseListener
 		{
 			int y = origin.y + notesTop + 11;
 			List<String> lines = selectedSetup == null ? List.of("Pick a setup to see the best gear you own for it.") : notes;
-			for (String line : lines)
+			FontMetrics small = g.getFontMetrics();
+			for (String note : lines)
 			{
-				shadowText(g, line, origin.x, y, Color.WHITE);
-				y += 14;
+				for (String line : wrap(note, small, contentWidth))
+				{
+					shadowText(g, line, origin.x, y, Color.WHITE);
+					y += 14;
+				}
 			}
 		}
 		for (Label label : labels)
@@ -463,6 +520,10 @@ class FilterWindow extends Overlay implements MouseListener
 		Control hovered = hoveredTab;
 		for (Control control : controls)
 		{
+			if (!control.visible.getAsBoolean())
+			{
+				continue;
+			}
 			Rectangle r = new Rectangle(control.area);
 			r.translate(origin.x, origin.y);
 			boolean over = mouse != null && r.contains(mouse);
@@ -524,6 +585,28 @@ class FilterWindow extends Overlay implements MouseListener
 			return;
 		}
 		shadowText(g, text, r.x + (r.width - fm.stringWidth(text)) / 2, textY, on ? Color.WHITE : ORANGE);
+	}
+
+	/** Splits text into lines no wider than {@code width}, at spaces; later lines are indented. */
+	private static List<String> wrap(String text, FontMetrics fm, int width)
+	{
+		List<String> lines = new ArrayList<>();
+		StringBuilder line = new StringBuilder();
+		for (String word : text.split(" "))
+		{
+			String next = line.length() == 0 ? word : line + " " + word;
+			if (fm.stringWidth(next) > width && line.length() > 0)
+			{
+				lines.add(line.toString());
+				line = new StringBuilder("   " + word);
+			}
+			else
+			{
+				line = new StringBuilder(next);
+			}
+		}
+		lines.add(line.toString());
+		return lines;
 	}
 
 	private static void shadowText(Graphics2D g, String text, int x, int y, Color colour)
@@ -687,6 +770,10 @@ class FilterWindow extends Overlay implements MouseListener
 		Point origin = new Point(tabsOrigin.x, tabsOrigin.y + TAB_SPACE);
 		for (Control control : controls)
 		{
+			if (!control.visible.getAsBoolean())
+			{
+				continue;
+			}
 			Rectangle r = new Rectangle(control.area);
 			r.translate(origin.x, origin.y);
 			if (r.contains(p))

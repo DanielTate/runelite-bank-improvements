@@ -1539,6 +1539,22 @@ public class BankImprovementsPlugin extends Plugin
 
 		Map<Integer, Integer> rank = new HashMap<>();
 		List<String> notes = new ArrayList<>();
+		// Switches: after the main setup, each switch's items in the order they matter.
+		java.util.function.Function<Owned, BankFilter.Info> ownedInfo = o -> o.widget != null ? info.apply(o.widget) : itemInfo(o.itemId, 1);
+		List<String> switchNotes = new ArrayList<>();
+		List<Owned> switchOrder = new ArrayList<>();
+		for (Setups.Setup target : filterWindow.activeSwitches())
+		{
+			Setups.Result<Owned> targetResult = Setups.pick(target, owned, o -> itemName(o.itemId), ownedInfo);
+			List<Map.Entry<String, Owned>> items = Setups.switchItems(result, targetResult, target, filterWindow.ways(), ownedInfo);
+			List<String> names = new ArrayList<>();
+			for (Map.Entry<String, Owned> item : items)
+			{
+				switchOrder.add(item.getValue());
+				names.add(itemName(item.getValue().itemId) + (item.getValue().widget == null ? " (on you)" : ""));
+			}
+			switchNotes.add(target.name + " switch (" + items.size() + "): " + (names.isEmpty() ? "nothing to swap" : String.join(", ", names)));
+		}
 		if (result.setUsed != null)
 		{
 			notes.add("Using your " + result.setUsed + " set.");
@@ -1565,6 +1581,14 @@ public class BankImprovementsPlugin extends Plugin
 		{
 			notes.add(Character.toUpperCase(slot.charAt(0)) + slot.substring(1) + ": nothing suitable");
 		}
+		for (Owned o : switchOrder)
+		{
+			if (o.widget != null)
+			{
+				rank.putIfAbsent(o.widget.getIndex(), rank.size());
+			}
+		}
+		notes.addAll(switchNotes);
 		if (notes.isEmpty())
 		{
 			notes.add("Every slot is from the guide's list.");

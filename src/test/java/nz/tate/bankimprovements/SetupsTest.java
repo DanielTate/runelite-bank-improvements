@@ -109,6 +109,22 @@ public class SetupsTest
 	}
 
 	@Test
+	public void switchesTakeTheWeaponThenTheBiggestGains()
+	{
+		String[] bank = {
+			"Abyssal whip|3|false|82|0", "Bandos chestplate|4|false|4|0", "Barrows gloves|9|false|12|0",
+			"Toxic blowpipe|3|true|0|20", "Armadyl chestplate|4|false|0|0", "Necklace of anguish|2|false|0|5",
+			"Amulet of fury|2|false|8|0", "Ava's assembler|1|false|0|2", "Fire cape|1|false|4|0"};
+		List<String> items = Arrays.asList(bank);
+		Setups.Result<String> melee = Setups.pick(setup("Melee"), items, SetupsTest::name, SetupsTest::info);
+		Setups.Result<String> ranged = Setups.pick(setup("Ranged"), items, SetupsTest::name, SetupsTest::info);
+		List<String> two = Setups.switchItems(melee, ranged, setup("Ranged"), 2, SetupsTest::info).stream()
+			.map(e -> name(e.getValue())).collect(Collectors.toList());
+		assertEquals(Arrays.asList("Toxic blowpipe", "Necklace of anguish"), two);
+		assertEquals(4, Setups.switchItems(melee, ranged, setup("Ranged"), 8, SetupsTest::info).size());
+	}
+
+	@Test
 	public void twoHandedWeaponMeansNoShield()
 	{
 		Setups.Result<String> r = pick("Ranged", "Twisted bow|3|true|0|0", "Twisted buckler");
