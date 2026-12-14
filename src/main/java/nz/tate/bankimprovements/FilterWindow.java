@@ -153,7 +153,11 @@ class FilterWindow extends Overlay implements MouseListener
 	void setBankOpen(boolean bankOpen)
 	{
 		this.bankOpen = bankOpen;
-		dragOffset = null;
+		// Called on every bank relayout, which happens mid-drag too: only a closed bank ends a drag.
+		if (!bankOpen)
+		{
+			dragOffset = null;
+		}
 	}
 
 	private boolean showing()
