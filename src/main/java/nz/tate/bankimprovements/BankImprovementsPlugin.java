@@ -311,7 +311,7 @@ public class BankImprovementsPlugin extends Plugin
 		}
 	}
 
-	/** The filter button, just left of the bank's menu (spanner) button. */
+	/** The filter button, just right of the bank's menu (spanner) button. */
 	private void placeFilterButton()
 	{
 		Widget menu = client.getWidget(InterfaceID.Bankmain.MENU_BUTTON);
@@ -337,7 +337,8 @@ public class BankImprovementsPlugin extends Plugin
 			filterButton.setHasListener(true);
 			filterButton.setOnOpListener((JavaScriptCallback) e -> filterWindow.toggleOpen());
 		}
-		filterButton.setOriginalX(menu.getRelativeX() - FILTER_BUTTON_SIZE - FILTER_BUTTON_GAP);
+		// Right of the spanner: the slot counter sits to its left.
+		filterButton.setOriginalX(menu.getRelativeX() + menu.getWidth() + FILTER_BUTTON_GAP);
 		filterButton.setOriginalY(menu.getRelativeY() + (menu.getHeight() - FILTER_BUTTON_SIZE) / 2);
 		// Dimmed while the window is closed, like a toggle that's off.
 		filterButton.setOpacity(filterWindow.isOpen() ? 0 : 90);
