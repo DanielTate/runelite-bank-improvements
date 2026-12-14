@@ -78,7 +78,22 @@ Launcher first).
      no tab lines, no blank editing. Closing the window turns the filters off; closing the
      bank keeps them for next time. Slot from ItemManager.getItemStats(...).getEquipment().
 
-## How the wide bank works
+5. **Best-in-slot filters** (Dan, 2026-12-14): find the best item for a stat, such as
+   prayer, strength, ranged strength or ranged accuracy. *Proposal, not built.*
+   - Stat sort: pick one stat, and the bank shows only items with that stat above 0, best
+     first, with the value drawn on each item. Data is in RuneLite's ItemEquipmentStats:
+     stab/slash/crush/magic/ranged attack and defence, melee strength, ranged strength,
+     magic damage, prayer and attack speed.
+   - Combining: slot icons OR together, and different groups AND together. For example,
+     Feet + Ranged strength gives the best ranged boots.
+   - "Best per slot" toggle: only the top item in each slot for the chosen stat, which is
+     effectively a BiS loadout from what's in the bank.
+   - Other filters that RuneLite data supports: weight (negative-weight gear), tradeable /
+     untradeable, GE or HA value above an amount, two-handed / one-handed, attack speed,
+     hide placeholders, stackable.
+   - Not available without outside data: wear requirements and item categories (food,
+     potions, teleports), apart from guessing from item names.
+
 
 - Config "Extra columns" (default 4, so 12 columns). Capped so the bank never grows wider than
   the game view.
