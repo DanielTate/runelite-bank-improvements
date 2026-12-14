@@ -242,23 +242,63 @@ final class Setups
 
 	static <T> Switch<T> switchItems(Result<T> base, Result<T> target, Setup targetSetup, int ways)
 	{
-		Switch<T> plan = new Switch<>();
+		return switchItems(base, List.of(target), List.of(targetSetup), ways).get(0);
+	}
+
+	/**
+	 * Plans several switches from one base setup so they all swap the same slots: each switch
+	 * item then has a fixed inventory spot (the item taken off lands where the one put on
+	 * was), and swapping between styles keeps the inventory tidy. The slots are the first
+	 * {@code ways} in swap order that any switch needs; a switch whose item there is the
+	 * same as the base's just doesn't swap it.
+	 */
+	static <T> List<Switch<T>> switchItems(Result<T> base, List<Result<T>> targets, List<Setup> setups, int ways)
+	{
 		Map<String, T> from = bySlot(base);
-		Map<String, T> to = bySlot(target);
+		List<Switch<T>> plans = new ArrayList<>();
 		java.util.Set<String> setSlots = new java.util.HashSet<>();
-		if (target.setUsed != null && target.setUsed.equals(base.setUsed))
+		java.util.Set<String> needed = new java.util.HashSet<>();
+		for (int i = 0; i < targets.size(); i++)
 		{
-			for (GearSet set : targetSetup.sets)
+			Result<T> target = targets.get(i);
+			if (target.setUsed != null && target.setUsed.equals(base.setUsed))
 			{
-				if (set.name.equals(target.setUsed))
+				for (GearSet set : setups.get(i).sets)
 				{
-					setSlots.addAll(set.slots.keySet());
+					if (set.name.equals(target.setUsed))
+					{
+						setSlots.addAll(set.slots.keySet());
+					}
 				}
 			}
+			Switch<T> plan = new Switch<>();
+			for (Map.Entry<String, T> slot : bySlot(target).entrySet())
+			{
+				String key = slot.getKey();
+				T item = slot.getValue();
+				if (item == from.get(key))
+				{
+					continue;
+				}
+				// An empty base slot can hold the switch's item all along, except a shield
+				// under a 2-handed weapon.
+				boolean blocked = key.equals("shield") && base.twoHanded;
+				if (!from.containsKey(key) && !blocked)
+				{
+					plan.keepWorn.add(slot);
+				}
+				else
+				{
+					needed.add(key);
+				}
+			}
+			plans.add(plan);
 		}
+
+		// Weapon first, then pieces of a set worn in both that differ (the void helm), then
+		// the usual order.
 		List<String> order = new ArrayList<>();
 		order.add("weapon");
-		order.add("ammo");
 		for (String slot : SWITCH_ORDER)
 		{
 			if (setSlots.contains(slot) && !order.contains(slot))
@@ -273,26 +313,29 @@ final class Setups
 				order.add(slot);
 			}
 		}
+		List<String> chosen = new ArrayList<>();
 		for (String slot : order)
 		{
-			T item = to.get(slot);
-			if (item == null || item == from.get(slot))
+			if (needed.contains(slot) && chosen.size() < ways)
 			{
-				continue;
-			}
-			// An empty base slot can hold the switch's item all along, except a shield under a
-			// 2-handed weapon.
-			boolean blocked = slot.equals("shield") && base.twoHanded;
-			if (!from.containsKey(slot) && !blocked)
-			{
-				plan.keepWorn.add(Map.entry(slot, item));
-			}
-			else if (plan.swaps.size() < ways)
-			{
-				plan.swaps.add(Map.entry(slot, item));
+				chosen.add(slot);
 			}
 		}
-		return plan;
+
+		for (int i = 0; i < targets.size(); i++)
+		{
+			Map<String, T> to = bySlot(targets.get(i));
+			for (String slot : chosen)
+			{
+				T item = to.get(slot);
+				boolean keptWorn = plans.get(i).keepWorn.stream().anyMatch(e -> e.getKey().equals(slot));
+				if (item != null && item != from.get(slot) && !keptWorn)
+				{
+					plans.get(i).swaps.add(Map.entry(slot, item));
+				}
+			}
+		}
+		return plans;
 	}
 
 	private static BankFilter goal(Setup setup)

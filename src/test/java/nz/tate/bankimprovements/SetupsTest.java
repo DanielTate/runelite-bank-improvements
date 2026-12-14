@@ -145,6 +145,26 @@ public class SetupsTest
 	}
 
 	@Test
+	public void everySwitchSwapsTheSameSlots()
+	{
+		String[] bank = {
+			"Abyssal whip|3|false|82|0", "Dragon defender|5|false|6|0", "Bandos chestplate|4|false|4|0",
+			"Amulet of fury|2|false|8|0", "Dragon boots|10|false|4|0",
+			"Rune crossbow|3|false|0|0", "Twisted buckler|5|false|0|0", "Armadyl chestplate|4|false|0|0",
+			"Pegasian boots|10|false|0|0",
+			"Trident of the swamp|3|false|0|0", "Tome of fire|5|false|0|0", "Occult necklace|2|false|0|0"};
+		List<String> items = Arrays.asList(bank);
+		Setups.Result<String> melee = Setups.pick(setup("Melee"), items, SetupsTest::name, SetupsTest::info);
+		Setups.Result<String> ranged = Setups.pick(setup("Ranged"), items, SetupsTest::name, SetupsTest::info);
+		Setups.Result<String> magic = Setups.pick(setup("Magic"), items, SetupsTest::name, SetupsTest::info);
+		List<Setups.Switch<String>> plans = Setups.switchItems(melee, Arrays.asList(ranged, magic), Arrays.asList(setup("Ranged"), setup("Magic")), 3);
+		java.util.function.Function<Setups.Switch<String>, List<String>> slots = p -> p.swaps.stream().map(e -> e.getKey()).collect(Collectors.toList());
+		// Weapon, shield, body: ranged swaps all three; magic has no body, so only two.
+		assertEquals(Arrays.asList("weapon", "shield", "body"), slots.apply(plans.get(0)));
+		assertEquals(Arrays.asList("weapon", "shield"), slots.apply(plans.get(1)));
+	}
+
+	@Test
 	public void twoHandedWeaponMeansNoShield()
 	{
 		Setups.Result<String> r = pick("Ranged", "Twisted bow|3|true|0|0", "Twisted buckler");

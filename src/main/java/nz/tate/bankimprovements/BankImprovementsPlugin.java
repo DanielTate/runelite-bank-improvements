@@ -1577,16 +1577,24 @@ public class BankImprovementsPlugin extends Plugin
 		java.util.function.Function<Owned, BankFilter.Info> ownedInfo = o -> o.widget != null ? info.apply(o.widget) : itemInfo(o.itemId, 1);
 		List<String> switchNotes = new ArrayList<>();
 		List<Owned> switchOrder = new ArrayList<>();
-		for (Setups.Setup target : filterWindow.activeSwitches())
+		List<Setups.Setup> targets = filterWindow.activeSwitches();
+		List<Setups.Result<Owned>> targetResults = new ArrayList<>();
+		for (Setups.Setup target : targets)
 		{
-			Setups.Result<Owned> targetResult = Setups.pick(target, owned, o -> itemName(o.itemId), ownedInfo);
-			Setups.Switch<Owned> plan = Setups.switchItems(result, targetResult, target, filterWindow.ways());
-			List<Map.Entry<String, Owned>> items = plan.swaps;
+			targetResults.add(Setups.pick(target, owned, o -> itemName(o.itemId), ownedInfo));
+		}
+		List<Setups.Switch<Owned>> plans = Setups.switchItems(result, targetResults, targets, filterWindow.ways());
+		for (int t = 0; t < targets.size(); t++)
+		{
+			Setups.Switch<Owned> plan = plans.get(t);
 			for (Map.Entry<String, Owned> kept : plan.keepWorn)
 			{
 				keepWorn.putIfAbsent(kept.getKey(), kept.getValue());
 			}
-			int row = setupRows.size() + 1;
+			// Shown in equipment order, so every row reads the same way.
+			List<Map.Entry<String, Owned>> items = new ArrayList<>(plan.swaps);
+			items.sort(Comparator.comparingInt(e -> Setups.SLOT_ORDER.indexOf(e.getKey())));
+			int row = t + 1;
 			List<String> names = new ArrayList<>();
 			for (Map.Entry<String, Owned> item : items)
 			{
@@ -1597,15 +1605,35 @@ public class BankImprovementsPlugin extends Plugin
 				}
 				names.add(itemName(item.getValue().itemId) + (item.getValue().widget == null ? " (on you)" : ""));
 			}
-			setupRows.add(target.name);
-			switchNotes.add(target.name + " switch (" + items.size() + "): " + (names.isEmpty() ? "nothing to swap" : String.join(", ", names)));
+			switchNotes.add(targets.get(t).name + " switch (" + items.size() + "): " + (names.isEmpty() ? "nothing to swap" : String.join(", ", names)));
 		}
 		if (result.setUsed != null)
 		{
 			notes.add("Using your " + result.setUsed + " set.");
 		}
-		for (Map.Entry<String, Owned> pick : result.picks)
+		// The main row: its gear and anything kept worn, in equipment order, spec weapons last.
+		List<Map.Entry<String, Owned>> mainRow = new ArrayList<>(result.picks);
+		for (Map.Entry<String, Owned> kept : keepWorn.entrySet())
 		{
+			mainRow.add(Map.entry("kept:" + kept.getKey(), kept.getValue()));
+		}
+		java.util.function.ToIntFunction<Map.Entry<String, Owned>> slotOrder = e ->
+		{
+			String slot = e.getKey().startsWith("kept:") ? e.getKey().substring(5) : e.getKey();
+			int i = Setups.SLOT_ORDER.indexOf(slot);
+			return i < 0 ? Integer.MAX_VALUE : i;
+		};
+		mainRow.sort(Comparator.comparingInt(slotOrder));
+		for (Map.Entry<String, Owned> pick : mainRow)
+		{
+			if (pick.getKey().startsWith("kept:"))
+			{
+				if (pick.getValue().widget != null)
+				{
+					rank.putIfAbsent(pick.getValue().widget.getIndex(), rank.size());
+				}
+				continue;
+			}
 			Owned o = pick.getValue();
 			String slot = pick.getKey();
 			String label = Character.toUpperCase(slot.charAt(0)) + slot.substring(1);
@@ -1629,10 +1657,6 @@ public class BankImprovementsPlugin extends Plugin
 		for (Map.Entry<String, Owned> kept : keepWorn.entrySet())
 		{
 			Owned o = kept.getValue();
-			if (o.widget != null)
-			{
-				rank.putIfAbsent(o.widget.getIndex(), rank.size());
-			}
 			String slot = kept.getKey();
 			notes.add(Character.toUpperCase(slot.charAt(0)) + slot.substring(1) + ": " + itemName(o.itemId)
 				+ " (keep it worn: the main setup leaves that slot empty)");

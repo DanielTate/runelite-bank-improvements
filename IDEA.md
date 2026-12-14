@@ -127,7 +127,13 @@ Launcher first).
      hands, feet, ring; a set worn in both whose pieces differ (void helm) comes right after
      the weapon. Same item in both setups = not a switch. A slot the main setup leaves
      empty (ranged ammo under melee) isn't a switch either: that item is kept worn and shown
-     with the main setup (Dan) - except a shield under a 2-handed main weapon. The bank shows the main setup, then
+     with the main setup (Dan) - except a shield under a 2-handed main weapon.
+   - All switches swap the same slots (Dan: keep the inventory the same while fighting).
+     The item taken off lands where the one put on was, so shared slots give each switch
+     item a fixed inventory spot. Slots: the first N in swap order that any switch needs; a
+     switch with the same item as the main setup there skips it. Every bank row is in
+     equipment order (head, cape, neck, ammo, weapon, body, shield, legs, hands, feet, ring),
+     spec weapons last. The bank shows the main setup, then
      each switch on its own row. (A first version ranked by stat gain; Dan found it
      confusing, so the order is now the usual one.) A tab in the
    filter window: search a monster, or pick a raid/boss, and see the best gear you own for
