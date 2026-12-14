@@ -108,6 +108,23 @@ Launcher first).
    - Not available without outside data: wear requirements and item categories (food,
      potions, teleports), apart from guessing from item names.
 
+6. **Monster / raid best in slot** (Dan, 2026-12-14). *Idea, not built.* A tab in the
+   filter window: search a monster, or pick a raid/boss, and see the best gear you own for
+   it. No wiki lookups inside the plugin (Dan): the wiki is only for research, and its data
+   is bundled with the plugin as files.
+   - Setups (raids/bosses): a bundled file per setup with ordered item lists per slot (best
+     first), like the wiki's strategy-page gear tables. The plugin shows the
+     highest-ranked item you own in each slot. Exact, and easy to check.
+   - Monster search: a bundled monster list (defence per style, attributes such as dragon,
+     demon, undead, kalphite). Option A: rule-based (attack with the style it's weakest to,
+     weigh strength plus that attack, plus special items: salve vs undead, slayer helm on
+     task, dragon hunter vs dragons, arclight/emberlight vs demons, keris vs kalphites).
+     Option B: a real DPS calculation (the formulas are public) using the player's levels,
+     which is closer to the wiki's DPS calculator but much more work.
+   - The bundled data needs a script in the repo to regenerate it from the wiki, plus
+     credit (the wiki's content is CC BY-NC-SA 3.0).
+
+## How the wide bank works
 
 - Config "Extra columns" (default 4, so 12 columns). Capped so the bank never grows wider than
   the game view.
