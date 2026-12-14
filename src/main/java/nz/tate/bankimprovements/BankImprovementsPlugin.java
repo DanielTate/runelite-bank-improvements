@@ -23,6 +23,8 @@ import net.runelite.api.ScriptID;
 import net.runelite.api.events.BeforeRender;
 import net.runelite.api.events.CommandExecuted;
 import net.runelite.api.events.MenuEntryAdded;
+import net.runelite.api.events.PostMenuSort;
+import net.runelite.api.events.WidgetLoaded;
 import net.runelite.api.events.ScriptCallbackEvent;
 import net.runelite.api.events.ScriptPostFired;
 import net.runelite.api.events.WidgetClosed;
@@ -38,7 +40,13 @@ import net.runelite.api.widgets.WidgetSizeMode;
 import net.runelite.api.widgets.WidgetType;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.config.ConfigManager;
+import net.runelite.client.game.ItemEquipmentStats;
 import net.runelite.client.game.ItemManager;
+import net.runelite.client.game.ItemStats;
+import net.runelite.client.game.SpriteManager;
+import net.runelite.client.game.SpriteOverride;
+import net.runelite.client.input.MouseManager;
+import net.runelite.client.ui.overlay.OverlayManager;
 import net.runelite.client.plugins.bank.BankSearch;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.ConfigChanged;
@@ -176,6 +184,49 @@ public class BankImprovementsPlugin extends Plugin
 	@Inject
 	private BankSearch bankSearch;
 
+	@Inject
+	private FilterWindow filterWindow;
+
+	@Inject
+	private OverlayManager overlayManager;
+
+	@Inject
+	private MouseManager mouseManager;
+
+	@Inject
+	private SpriteManager spriteManager;
+
+	/** Images this plugin adds to the game's sprites, for its own widgets. */
+	enum Sprites implements SpriteOverride
+	{
+		FILTER_BUTTON(-27001, "filter_button.png");
+
+		private final int spriteId;
+		private final String fileName;
+
+		Sprites(int spriteId, String fileName)
+		{
+			this.spriteId = spriteId;
+			this.fileName = fileName;
+		}
+
+		@Override
+		public int getSpriteId()
+		{
+			return spriteId;
+		}
+
+		@Override
+		public String getFileName()
+		{
+			return fileName;
+		}
+	}
+
+	private static final int FILTER_BUTTON_SIZE = 20;
+	private static final int FILTER_BUTTON_GAP = 4;
+	private Widget filterButton;
+
 	@Provides
 	BankImprovementsConfig provideConfig(ConfigManager configManager)
 	{
@@ -186,14 +237,31 @@ public class BankImprovementsPlugin extends Plugin
 	protected void startUp()
 	{
 		loadLayouts();
+		spriteManager.addSpriteOverrides(Sprites.values());
+		filterWindow.setOnChange(() -> clientThread.invokeLater(() ->
+		{
+			placeFilterButton();
+			bankSearch.layoutBank();
+		}));
+		overlayManager.add(filterWindow);
+		mouseManager.registerMouseListener(filterWindow);
 		clientThread.invokeLater(() -> widen(true));
 	}
 
 	@Override
 	protected void shutDown()
 	{
+		filterWindow.setOpen(false);
+		overlayManager.remove(filterWindow);
+		mouseManager.unregisterMouseListener(filterWindow);
+		spriteManager.removeSpriteOverrides(Sprites.values());
 		clientThread.invokeLater(() ->
 		{
+			if (filterButton != null)
+			{
+				filterButton.setHidden(true);
+				filterButton = null;
+			}
 			apply(0, true);
 			restoreContainers();
 			for (Widget blank : blankWidgets)
@@ -220,7 +288,60 @@ public class BankImprovementsPlugin extends Plugin
 		if (event.getGroupId() == InterfaceID.BANKMAIN)
 		{
 			restoreContainers();
+			filterWindow.setBankOpen(false);
 		}
+	}
+
+	@Subscribe
+	public void onWidgetLoaded(WidgetLoaded event)
+	{
+		if (event.getGroupId() == InterfaceID.BANKMAIN)
+		{
+			filterWindow.setBankOpen(true);
+		}
+	}
+
+	@Subscribe
+	public void onPostMenuSort(PostMenuSort event)
+	{
+		// Over the filter window the game's options for whatever is beneath it don't apply.
+		if (!client.isMenuOpen() && filterWindow.isMouseOver())
+		{
+			client.getMenu().setMenuEntries(new MenuEntry[0]);
+		}
+	}
+
+	/** The filter button, just left of the bank's menu (spanner) button. */
+	private void placeFilterButton()
+	{
+		Widget menu = client.getWidget(InterfaceID.Bankmain.MENU_BUTTON);
+		Widget parent = menu == null ? null : menu.getParent();
+		if (parent == null)
+		{
+			return;
+		}
+		Widget[] existing = parent.getDynamicChildren();
+		boolean present = false;
+		for (Widget w : existing == null ? new Widget[0] : existing)
+		{
+			present |= w == filterButton;
+		}
+		if (!present)
+		{
+			filterButton = parent.createChild(-1, WidgetType.GRAPHIC);
+			filterButton.setSpriteId(Sprites.FILTER_BUTTON.getSpriteId());
+			filterButton.setOriginalWidth(FILTER_BUTTON_SIZE);
+			filterButton.setOriginalHeight(FILTER_BUTTON_SIZE);
+			filterButton.setName("<col=ff9040>Bank filters</col>");
+			filterButton.setAction(0, "Toggle");
+			filterButton.setHasListener(true);
+			filterButton.setOnOpListener((JavaScriptCallback) e -> filterWindow.toggleOpen());
+		}
+		filterButton.setOriginalX(menu.getRelativeX() - FILTER_BUTTON_SIZE - FILTER_BUTTON_GAP);
+		filterButton.setOriginalY(menu.getRelativeY() + (menu.getHeight() - FILTER_BUTTON_SIZE) / 2);
+		// Dimmed while the window is closed, like a toggle that's off.
+		filterButton.setOpacity(filterWindow.isOpen() ? 0 : 90);
+		filterButton.revalidate();
 	}
 
 	/** Puts the game's modal area back to its own size, so other interfaces aren't affected. */
@@ -294,6 +415,8 @@ public class BankImprovementsPlugin extends Plugin
 		setWidth(items, ITEMS_WIDTH + extra);
 		Widget top = widenContainers(universe, UNIVERSE_WIDTH + extra);
 		revalidateTree(top);
+		filterWindow.setBankOpen(true);
+		placeFilterButton();
 		log.debug("Bank widened by {} columns: universe {}px, chain {}", extraColumns, universe.getWidth(), describeChain(universe));
 
 		if (relayout)
@@ -408,10 +531,14 @@ public class BankImprovementsPlugin extends Plugin
 		}
 
 		String search = activeSearch();
+		Set<Integer> filterSlots = filterWindow.selectedSlots();
+		boolean filtering = search != null || !filterSlots.isEmpty();
 
-		// Search results are one best-first list, so tab headers, separator lines and empty-slot
-		// fillers are hidden while searching and shown again once the search is cleared.
-		if (search == null)
+		// Search and filter results are one list, so tab headers, separator lines and empty-slot
+		// fillers are hidden then and shown again afterwards. Items the filter hid are just
+		// forgotten: the bank's rebuild sets every item's visibility itself.
+		hiddenForSearch.removeIf(BankImprovementsPlugin::isItem);
+		if (!filtering)
 		{
 			for (Widget w : hiddenForSearch)
 			{
@@ -432,7 +559,7 @@ public class BankImprovementsPlugin extends Plugin
 			{
 				continue;
 			}
-			if (search != null && !isItem(child))
+			if (filtering && (!isItem(child) || !filterSlots.isEmpty() && !matchesFilter(child.getItemId(), filterSlots)))
 			{
 				child.setHidden(true);
 				hiddenForSearch.add(child);
@@ -494,10 +621,10 @@ public class BankImprovementsPlugin extends Plugin
 
 		int currentTab = client.getVarbitValue(VarbitID.BANK_CURRENTTAB);
 		layoutSlots = bankSlots();
-		boolean splitByTab = currentTab == 0 && search == null && hasSeparators(visible);
+		boolean splitByTab = currentTab == 0 && !filtering && hasSeparators(visible);
 		// Blanks are per tab: none in search results, or in "view all" without separators,
 		// where tabs run together.
-		boolean editable = search == null && (splitByTab || currentTab != 0);
+		boolean editable = !filtering && (splitByTab || currentTab != 0);
 		layoutColumns = columns;
 		itemCells.clear();
 		sections.clear();
@@ -541,7 +668,7 @@ public class BankImprovementsPlugin extends Plugin
 		{
 			List<Widget> run = runs.get(r);
 			Widget first = run.get(0);
-			int top = search != null ? firstY + SEARCH_TOP_GAP : bankY.applyAsInt(first) + shift;
+			int top = filtering ? firstY + SEARCH_TOP_GAP : bankY.applyAsInt(first) + shift;
 			int lastOriginalRowY = bankY.applyAsInt(run.get(run.size() - 1));
 			int tab = splitByTab ? tabOfSlot(first.getIndex()) : currentTab;
 			Set<Integer> cols = new HashSet<>();
@@ -1315,6 +1442,14 @@ public class BankImprovementsPlugin extends Plugin
 		}
 		int score = FuzzyMatcher.score(search, itemName(w.getItemId()));
 		return score == FuzzyMatcher.NO_MATCH ? Integer.MAX_VALUE : score;
+	}
+
+	/** Whether the item is worn in one of the given equipment slots. */
+	private boolean matchesFilter(int itemId, Set<Integer> slots)
+	{
+		ItemStats stats = itemManager.getItemStats(itemManager.canonicalize(itemId));
+		ItemEquipmentStats equipment = stats == null ? null : stats.getEquipment();
+		return equipment != null && slots.contains(equipment.getSlot());
 	}
 
 	private String itemName(int itemId)

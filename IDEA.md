@@ -63,12 +63,20 @@ Launcher first).
    - Debugging: every blank action, item drag and drop is logged with a `[BANKDBG]` prefix
      (grid before, wanted index, aimed slot, then RESULT OK/WRONG + grid after). `::clearblanks`
      in chat clears every blank.
-4. **Filter window.** *Idea, not built.* A filter button at the top of the bank, next to the
+4. **Filter window.** *First version built (equipment slots).* A filter button at the top of the bank, next to the
    spanner (settings) icon. It opens a new draggable window in the same style as game
    windows like the bank. Inside are toggle icons, like the equipment-slot icons in the
    player's equipment tab: head, cape, neck, ammo, weapon, body, shield, legs, hands, feet,
    ring. Turning icons on shows only bank items that fit those slots. More filters will be
    added later; it's meant as an interactive multi-filter.
+   - Built as an overlay drawn with game sprites (steel border 310-315, background 297,
+     slot tiles 170/179, worn icons 156-166, close 535/536), dragged by the title bar; it
+     takes every click inside it and empties the game menu while hovered.
+   - The button is a widget left of the bank's MENU_BUTTON, with our own funnel sprite
+     (sprite override -27001). Dimmed while the window is closed.
+   - Several icons on = items fitting any of them. Filtering works like search: one list,
+     no tab lines, no blank editing. Closing the window turns the filters off; closing the
+     bank keeps them for next time. Slot from ItemManager.getItemStats(...).getEquipment().
 
 ## How the wide bank works
 
