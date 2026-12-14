@@ -2,8 +2,10 @@ package nz.tate.bankimprovements;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.ToDoubleFunction;
@@ -18,6 +20,7 @@ import java.util.function.ToDoubleFunction;
 final class BankFilter
 {
 	static final int WEAPON_SLOT = 3;
+	static final int SHIELD_SLOT = 5;
 
 	enum Stat
 	{
@@ -104,7 +107,8 @@ final class BankFilter
 
 	enum Hands
 	{
-		ANY("Any hands"), ONE("1-handed"), TWO("2-handed");
+		// Only weapons and shields are affected: a 2-handed setup has no shield.
+		ANY("Any weapon"), ONE("1h + shield"), TWO("2-handed");
 
 		final String label;
 
@@ -174,7 +178,8 @@ final class BankFilter
 			return false;
 		}
 		boolean weapon = info.equipable && info.slot == WEAPON_SLOT;
-		if (hands == Hands.ONE && !(weapon && !info.twoHanded) || hands == Hands.TWO && !(weapon && info.twoHanded))
+		boolean shield = info.equipable && info.slot == SHIELD_SLOT;
+		if (hands == Hands.ONE && weapon && info.twoHanded || hands == Hands.TWO && (weapon && !info.twoHanded || shield))
 		{
 			return false;
 		}
@@ -197,8 +202,10 @@ final class BankFilter
 	}
 
 	/**
-	 * With "best per slot" on, keeps only the first item of each slot from an already sorted
-	 * list, so the result is one pick per slot. Off, or with no stat picked, keeps everything.
+	 * With "best per slot" on, keeps only the best item of each slot from an already sorted
+	 * list, so the result is one pick per slot. A 2-handed weapon can't be worn with a shield,
+	 * so it's kept only if it beats the best 1-handed weapon and shield added together.
+	 * Off, or with no stat picked, keeps everything.
 	 */
 	<T> List<T> keepBest(List<T> sorted, Function<T, Info> info)
 	{
@@ -206,16 +213,47 @@ final class BankFilter
 		{
 			return sorted;
 		}
-		Set<Integer> seen = new HashSet<>();
-		List<T> kept = new ArrayList<>();
+		Map<Integer, T> best = new HashMap<>();
+		T bestOneHanded = null;
 		for (T t : sorted)
 		{
 			Info i = info.apply(t);
-			if (seen.add(i.slot))
+			best.putIfAbsent(i.slot, t);
+			if (bestOneHanded == null && i.slot == WEAPON_SLOT && !i.twoHanded)
 			{
-				kept.add(t);
+				bestOneHanded = t;
 			}
 		}
-		return kept;
+		T weapon = best.get(WEAPON_SLOT);
+		T shield = best.get(SHIELD_SLOT);
+		if (weapon != null && shield != null && info.apply(weapon).twoHanded)
+		{
+			double twoHanded = stat.value.applyAsDouble(info.apply(weapon));
+			double oneHanded = (bestOneHanded == null ? 0 : stat.value.applyAsDouble(info.apply(bestOneHanded)))
+				+ stat.value.applyAsDouble(info.apply(shield));
+			boolean twoHandedWins = stat.lowerIsBetter() ? twoHanded <= oneHanded : twoHanded >= oneHanded;
+			if (twoHandedWins)
+			{
+				best.remove(SHIELD_SLOT);
+			}
+			else if (bestOneHanded == null)
+			{
+				best.remove(WEAPON_SLOT);
+			}
+			else
+			{
+				best.put(WEAPON_SLOT, bestOneHanded);
+			}
+		}
+		Set<T> kept = new HashSet<>(best.values());
+		List<T> result = new ArrayList<>();
+		for (T t : sorted)
+		{
+			if (kept.contains(t))
+			{
+				result.add(t);
+			}
+		}
+		return result;
 	}
 }

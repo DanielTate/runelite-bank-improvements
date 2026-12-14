@@ -209,7 +209,7 @@ class FilterWindow extends Overlay implements MouseListener
 			() -> "Click to cycle: any, tradeable, untradeable");
 		option(columns[1], y, () -> filter.hands.label, () -> filter.hands != BankFilter.Hands.ANY,
 			() -> filter.hands = BankFilter.Hands.values()[(filter.hands.ordinal() + 1) % BankFilter.Hands.values().length],
-			() -> "Click to cycle: any, 1-handed weapons, 2-handed weapons");
+			() -> "Click to cycle: either setup, 1-handed weapon + shield, 2-handed weapon (no shield)");
 		option(columns[2], y, () -> BankFilter.PRICE_LABELS[filter.priceStep], () -> filter.priceStep > 0,
 			() -> filter.priceStep = (filter.priceStep + 1) % BankFilter.PRICE_STEPS.length,
 			() -> "Click to cycle the lowest GE price per item");

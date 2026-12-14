@@ -90,6 +90,10 @@ Launcher first).
      Feet + Ranged strength gives the best ranged boots.
    - "Best per slot" toggle: only the top item in each slot for the chosen stat, which is
      effectively a BiS loadout from what's in the bank.
+   - 2-handed weapons (Dan): best per slot keeps a 2h weapon only if it beats the best 1h
+     weapon + best shield added together, so it never pairs a 2h with a shield. The hands
+     button (Any weapon / 1h + shield / 2-handed) forces a setup; it only affects weapons
+     and shields, never other slots.
    - Other filters that RuneLite data supports: weight (negative-weight gear), tradeable /
      untradeable, GE or HA value above an amount, two-handed / one-handed, attack speed,
      hide placeholders, stackable.

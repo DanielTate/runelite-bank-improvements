@@ -58,6 +58,37 @@ public class BankFilterTest
 		assertEquals(Arrays.asList(5.0, 3.0), kept.stream().map(i -> i.rangedStrength).collect(Collectors.toList()));
 	}
 
+	private static BankFilter.Info strength(int slot, boolean twoHanded, double str)
+	{
+		BankFilter.Info i = gear(slot, 0);
+		i.twoHanded = twoHanded;
+		i.strength = str;
+		return i;
+	}
+
+	private static List<Double> bestStrength(BankFilter.Info... items)
+	{
+		BankFilter f = new BankFilter();
+		f.stat = BankFilter.Stat.STRENGTH;
+		f.bestPerSlot = true;
+		List<BankFilter.Info> list = new ArrayList<>(Arrays.asList(items));
+		list.sort(f.order());
+		return f.keepBest(list, i -> i).stream().map(i -> i.strength).collect(Collectors.toList());
+	}
+
+	@Test
+	public void twoHandedNeverComesWithAShield()
+	{
+		int w = BankFilter.WEAPON_SLOT;
+		int s = BankFilter.SHIELD_SLOT;
+		// Halberd 72 vs rapier 89 + shield 7: the 1-handed setup wins.
+		assertEquals(Arrays.asList(89.0, 7.0), bestStrength(strength(w, true, 72), strength(w, false, 89), strength(s, false, 7)));
+		// 2-handed 110 vs 89 + 7: the 2-handed weapon wins and the shield goes.
+		assertEquals(Arrays.asList(110.0), bestStrength(strength(w, true, 110), strength(w, false, 89), strength(s, false, 7)));
+		// No 1-handed weapon: shield 7 alone loses to the halberd.
+		assertEquals(Arrays.asList(72.0), bestStrength(strength(w, true, 72), strength(s, false, 7)));
+	}
+
 	@Test
 	public void lighterFirstForWeight()
 	{
@@ -79,10 +110,14 @@ public class BankFilterTest
 		BankFilter.Info bow = gear(BankFilter.WEAPON_SLOT, 0);
 		bow.twoHanded = true;
 		bow.price = 2_000_000;
+		BankFilter.Info shield = gear(BankFilter.SHIELD_SLOT, 0);
 		f.hands = BankFilter.Hands.ONE;
 		assertFalse(f.matches(bow));
+		assertTrue(f.matches(shield));
+		assertTrue("other slots are unaffected", f.matches(gear(0, 0)));
 		f.hands = BankFilter.Hands.TWO;
 		assertTrue(f.matches(bow));
+		assertFalse(f.matches(shield));
 		f.trade = BankFilter.Trade.UNTRADEABLE;
 		assertFalse(f.matches(bow));
 		f.trade = BankFilter.Trade.ANY;
