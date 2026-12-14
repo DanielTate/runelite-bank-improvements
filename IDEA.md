@@ -136,7 +136,9 @@ Launcher first).
      spec weapons last.
    - Setup grid (Dan): every slot has a fixed column (head, cape, neck, weapon, body,
      shield, legs, hands, feet, ring) so switch rows line up under the main row; ammo and
-     spec weapons get rows of their own so they never push gear along. Packed left to
+     spec weapons get rows of their own so they never push gear along. The spec row holds
+     the owned spec weapons of the main setup and every switch (Dan: BGS for a melee switch
+     under ranged). Packed left to
      right if the bank has fewer than 10 columns.
    - Ghosts (Dan): a slot with nothing (main row) or nothing better than the shared item
      (switch rows, e.g. the ranged neck when the fury is shared) shows a faded copy of the

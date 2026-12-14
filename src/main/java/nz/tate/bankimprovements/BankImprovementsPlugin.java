@@ -1715,6 +1715,15 @@ public class BankImprovementsPlugin extends Plugin
 					main.putIfAbsent(SLOT_COLUMNS.indexOf(kept.getKey()), new SetupCell(kept.getValue().widget, -1, null));
 				}
 			}
+			// The switch's spec weapons too: a melee switch brings the BGS even under ranged.
+			for (Map.Entry<String, Owned> pick : targetResult.picks)
+			{
+				Owned o = pick.getValue();
+				if (pick.getKey().equals("spec") && o.widget != null && shown.add(o.widget.getIndex()))
+				{
+					specRow.put(specRow.size(), new SetupCell(o.widget, -1, null));
+				}
+			}
 			Map<Integer, SetupCell> row = new HashMap<>();
 			List<String> names = new ArrayList<>();
 			Map<String, Owned> swaps = new HashMap<>();
