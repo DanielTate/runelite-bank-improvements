@@ -1495,29 +1495,34 @@ public class BankImprovementsPlugin extends Plugin
 		return score == FuzzyMatcher.NO_MATCH ? Integer.MAX_VALUE : score;
 	}
 
+	/** Something the player owns: a bank item widget, or an item worn or in the inventory. */
+	private static final class Owned
+	{
+		final Widget widget;
+		final int itemId;
+
+		Owned(Widget widget, int itemId)
+		{
+			this.widget = widget;
+			this.itemId = itemId;
+		}
+	}
+
 	/**
-	 * Picks the setup's best owned item per slot from the bank, and tells the window which
-	 * slots the bank has nothing for (noting any worn or carried item from the list).
+	 * Picks the setup's best owned item per slot, counting gear worn or carried too (it's
+	 * noted in the window rather than shown in the bank), and tells the window what it chose.
 	 */
 	private Map<Integer, Integer> pickSetup(Setups.Setup setup, Widget[] children, java.util.function.Function<Widget, BankFilter.Info> info)
 	{
-		List<Widget> owned = new ArrayList<>();
+		List<Owned> owned = new ArrayList<>();
 		for (Widget child : children)
 		{
 			// Placeholders don't count: the item isn't there.
 			if (child != null && !child.isSelfHidden() && isItem(child) && child.getItemQuantity() > 0)
 			{
-				owned.add(child);
+				owned.add(new Owned(child, child.getItemId()));
 			}
 		}
-		Setups.Result<Widget> result = Setups.pick(setup, owned, w -> itemName(w.getItemId()), w -> info.apply(w).twoHanded);
-		Map<Integer, Integer> rank = new HashMap<>();
-		for (Map.Entry<String, Widget> pick : result.picks)
-		{
-			rank.putIfAbsent(pick.getValue().getIndex(), rank.size());
-		}
-
-		List<String> carried = new ArrayList<>();
 		for (int container : new int[]{InventoryID.WORN, InventoryID.INV})
 		{
 			ItemContainer items = client.getItemContainer(container);
@@ -1525,34 +1530,44 @@ public class BankImprovementsPlugin extends Plugin
 			{
 				if (item.getId() > 0)
 				{
-					carried.add(itemName(item.getId()));
+					owned.add(new Owned(null, item.getId()));
 				}
 			}
 		}
+		Setups.Result<Owned> result = Setups.pick(setup, owned, o -> itemName(o.itemId),
+			o -> o.widget != null ? info.apply(o.widget) : itemInfo(o.itemId, 1));
+
+		Map<Integer, Integer> rank = new HashMap<>();
 		List<String> notes = new ArrayList<>();
+		if (result.setUsed != null)
+		{
+			notes.add("Using your " + result.setUsed + " set.");
+		}
+		for (Map.Entry<String, Owned> pick : result.picks)
+		{
+			Owned o = pick.getValue();
+			String slot = pick.getKey();
+			String label = Character.toUpperCase(slot.charAt(0)) + slot.substring(1);
+			if (o.widget != null)
+			{
+				rank.putIfAbsent(o.widget.getIndex(), rank.size());
+			}
+			else
+			{
+				notes.add(label + ": " + itemName(o.itemId) + " (on you)");
+			}
+			if (result.suggested.contains(slot))
+			{
+				notes.add(label + ": " + itemName(o.itemId) + " (nothing listed, best stats you own)");
+			}
+		}
 		for (String slot : result.missing)
 		{
-			String label = Character.toUpperCase(slot.charAt(0)) + slot.substring(1);
-			String found = null;
-			for (String listed : setup.slots.get(slot))
-			{
-				for (String name : carried)
-				{
-					if (found == null && Setups.nameMatches(listed, name))
-					{
-						found = name;
-					}
-				}
-			}
-			notes.add(found != null ? label + ": " + found + " (on you)" : label + ": nothing from the list");
+			notes.add(Character.toUpperCase(slot.charAt(0)) + slot.substring(1) + ": nothing suitable");
 		}
 		if (notes.isEmpty())
 		{
-			notes.add("Every slot found in your bank.");
-		}
-		else
-		{
-			notes.add(0, "Not in your bank:");
+			notes.add("Every slot is from the guide's list.");
 		}
 		filterWindow.setNotes(notes);
 		return rank;
@@ -1561,13 +1576,18 @@ public class BankImprovementsPlugin extends Plugin
 	/** What the filter window needs to know about a bank item. */
 	private BankFilter.Info filterInfo(Widget w)
 	{
-		int id = itemManager.canonicalize(w.getItemId());
+		return itemInfo(w.getItemId(), w.getItemQuantity());
+	}
+
+	private BankFilter.Info itemInfo(int itemId, int quantity)
+	{
+		int id = itemManager.canonicalize(itemId);
 		BankFilter.Info info = new BankFilter.Info();
 		ItemComposition item = itemManager.getItemComposition(id);
 		info.tradeable = item.isTradeable();
 		info.stackable = item.isStackable();
 		info.members = item.isMembers();
-		info.placeholder = w.getItemQuantity() == 0 || itemManager.getItemComposition(w.getItemId()).getPlaceholderTemplateId() != -1;
+		info.placeholder = quantity == 0 || itemManager.getItemComposition(itemId).getPlaceholderTemplateId() != -1;
 		info.price = itemManager.getItemPrice(id);
 		ItemStats stats = itemManager.getItemStats(id);
 		if (stats != null)

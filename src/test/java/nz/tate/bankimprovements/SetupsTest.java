@@ -18,9 +18,35 @@ public class SetupsTest
 		return Setups.load(new Gson()).setups.stream().filter(s -> s.name.equals(name)).findFirst().orElseThrow();
 	}
 
+	/** Test items: "name" or "name|slot|twoHanded|strength|rangedStrength". */
+	private static BankFilter.Info info(String item)
+	{
+		String[] p = item.split("\\|");
+		BankFilter.Info i = new BankFilter.Info();
+		if (p.length > 1)
+		{
+			i.equipable = true;
+			i.slot = Integer.parseInt(p[1]);
+			i.twoHanded = Boolean.parseBoolean(p[2]);
+			i.strength = Double.parseDouble(p[3]);
+			i.rangedStrength = Double.parseDouble(p[4]);
+		}
+		return i;
+	}
+
+	private static String name(String item)
+	{
+		return item.split("\\|")[0];
+	}
+
+	private static Setups.Result<String> pick(String setup, String... bank)
+	{
+		return Setups.pick(setup(setup), Arrays.asList(bank), SetupsTest::name, SetupsTest::info);
+	}
+
 	private static List<String> picks(Setups.Result<String> r)
 	{
-		return r.picks.stream().map(e -> e.getKey() + "=" + e.getValue()).collect(Collectors.toList());
+		return r.picks.stream().map(e -> e.getKey() + "=" + name(e.getValue())).collect(Collectors.toList());
 	}
 
 	@Test
@@ -49,17 +75,43 @@ public class SetupsTest
 	@Test
 	public void picksTheBestOwnedItemPerSlot()
 	{
-		List<String> bank = Arrays.asList("Fire cape", "Dragon defender (t)", "Abyssal whip", "Infernal cape", "Barrows gloves", "Dragon claws");
-		Setups.Result<String> r = Setups.pick(setup("Melee"), bank, s -> s, s -> false);
+		Setups.Result<String> r = pick("Melee", "Fire cape", "Dragon defender (t)", "Abyssal whip", "Infernal cape", "Barrows gloves", "Dragon claws");
 		assertEquals(Arrays.asList("cape=Infernal cape", "weapon=Abyssal whip", "shield=Dragon defender (t)", "hands=Barrows gloves", "spec=Dragon claws"), picks(r));
 		assertTrue(r.missing.contains("head"));
 	}
 
 	@Test
+	public void voidIsUsedUnlessBetterBodyArmourIsOwned()
+	{
+		String[] voidSet = {"Void ranger helm", "Elite void top", "Elite void robe", "Void knight gloves", "Armadyl chestplate"};
+		Setups.Result<String> r = pick("Ranged", voidSet);
+		assertEquals("Void", r.setUsed);
+		assertTrue(picks(r).contains("body=Elite void top"));
+
+		List<String> withMasori = new java.util.ArrayList<>(Arrays.asList(voidSet));
+		withMasori.add("Masori body (f)");
+		r = pick("Ranged", withMasori.toArray(new String[0]));
+		assertEquals(null, r.setUsed);
+		assertTrue(picks(r).contains("body=Masori body (f)"));
+
+		r = pick("Ranged", "Elite void top", "Elite void robe", "Void knight gloves");
+		assertEquals("no helm, no set", null, r.setUsed);
+	}
+
+	@Test
+	public void emptySlotsGetTheBestItemForTheGoal()
+	{
+		// Melee aims at strength: nothing listed for the head, so the strongest helm is suggested.
+		Setups.Result<String> r = pick("Melee", "Berserker helm|0|false|3|0", "Rune full helm|0|false|0|0");
+		assertTrue(picks(r).contains("head=Berserker helm"));
+		assertTrue(r.suggested.contains("head"));
+		assertTrue(r.missing.contains("ring"));
+	}
+
+	@Test
 	public void twoHandedWeaponMeansNoShield()
 	{
-		List<String> bank = Arrays.asList("Twisted bow", "Twisted buckler");
-		Setups.Result<String> r = Setups.pick(setup("Ranged"), bank, s -> s, "Twisted bow"::equals);
+		Setups.Result<String> r = pick("Ranged", "Twisted bow|3|true|0|0", "Twisted buckler");
 		assertEquals(Arrays.asList("weapon=Twisted bow"), picks(r));
 		assertFalse("shield isn't missing, it's not wanted", r.missing.contains("shield"));
 	}

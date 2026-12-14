@@ -112,8 +112,14 @@ Launcher first).
    ranged and magic (setups.json, from the wiki's CoX strategy page); monster search not
    built.* Matching is by item name, ignoring case and bracketed variants; placeholders don't
    count; a 2-handed pick means no shield; listed spec weapons you own are shown after the
-   gear; slots the bank has nothing for are listed in the window, noting gear worn or in the
-   inventory. A tab in the
+   gear. Gear worn or in the inventory counts too (noted "on you" in the window).
+   - Void (Dan uses elite void as his switch across styles): each setup has a Void set (style
+     helm + top + robe + gloves, elite first). Used when complete, unless better body armour
+     for that style is owned (melee: Torva/Oathplate; ranged: Masori; magic:
+     Ancestral/Virtus). Thresholds are a judgement call, easy to change in setups.json.
+   - Instead of "nothing from the list" (Dan): each setup has a stat goal ("aim": melee str
+     x3 + attacks; ranged rstr x3 + ranged attack; magic dmg x3 + magic attack). A slot with
+     nothing listed owned gets the best owned item for that goal, noted as a suggestion. A tab in the
    filter window: search a monster, or pick a raid/boss, and see the best gear you own for
    it. No wiki lookups inside the plugin (Dan): the wiki is only for research, and its data
    is bundled with the plugin as files.

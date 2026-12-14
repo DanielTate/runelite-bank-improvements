@@ -252,7 +252,7 @@ class FilterWindow extends Overlay implements MouseListener
 		y += BUTTON_HEIGHT + BUTTON_GAP + 6;
 		notesTop = y;
 		// Room for a note per slot.
-		contentHeight = Math.max(contentHeight, notesTop + Setups.SLOT_ORDER.size() * 14);
+		contentHeight = Math.max(contentHeight, notesTop + (Setups.SLOT_ORDER.size() + 2) * 14);
 		useTab(tab);
 	}
 

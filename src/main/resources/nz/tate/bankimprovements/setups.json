@@ -1,57 +1,352 @@
 {
-  "source": "Gear lists from the Old School RuneScape Wiki (oldschool.runescape.wiki), Chambers of Xeric/Strategies, December 2026. Wiki content is licensed CC BY-NC-SA 3.0. Each slot lists items best first.",
+  "source": "Gear lists from the Old School RuneScape Wiki (oldschool.runescape.wiki), Chambers of Xeric/Strategies, December 2026. Wiki content is licensed CC BY-NC-SA 3.0. Each slot lists items best first. Void set rules and stat goals are this plugin's own: the goal picks the best item you own for a slot when nothing from its list is in the bank.",
   "setups": [
     {
       "group": "Chambers of Xeric",
       "name": "Melee",
       "slots": {
-        "head": ["Torva full helm", "Oathplate helm", "Neitiznot faceguard", "Inquisitor's great helm", "Serpentine helm", "Blood Moon helm", "Helm of Neitiznot", "Eclipse Moon helm", "Blue Moon helm"],
-        "cape": ["Infernal cape", "Fire cape"],
-        "neck": ["Amulet of rancour", "Amulet of torture", "Amulet of blood fury", "Amulet of fury"],
-        "weapon": ["Scythe of vitur", "Dragon hunter lance", "Soulreaper axe", "Ghrazi rapier", "Blade of saeldor", "Dual macuahuitl", "Noxious halberd", "Abyssal tentacle", "Abyssal whip", "Zamorakian hasta"],
-        "body": ["Torva platebody", "Oathplate chest", "Inquisitor's hauberk", "Bandos chestplate", "Blood Moon chestplate", "Fighter torso", "Eclipse Moon chestplate", "Blue Moon chestplate"],
-        "shield": ["Avernic defender", "Dragon defender"],
-        "legs": ["Torva platelegs", "Oathplate legs", "Inquisitor's plateskirt", "Bandos tassets", "Blood Moon tassets", "Eclipse Moon tassets", "Blue Moon tassets"],
-        "hands": ["Ferocious gloves", "Barrows gloves"],
-        "feet": ["Avernic treads (max)", "Primordial boots", "Aranea boots", "Dragon boots"],
-        "ring": ["Lightbearer", "Ultor ring", "Berserker ring (i)", "Brimstone ring"]
+        "head": [
+          "Torva full helm",
+          "Oathplate helm",
+          "Neitiznot faceguard",
+          "Inquisitor's great helm",
+          "Serpentine helm",
+          "Blood Moon helm",
+          "Helm of Neitiznot",
+          "Eclipse Moon helm",
+          "Blue Moon helm"
+        ],
+        "cape": [
+          "Infernal cape",
+          "Fire cape"
+        ],
+        "neck": [
+          "Amulet of rancour",
+          "Amulet of torture",
+          "Amulet of blood fury",
+          "Amulet of fury"
+        ],
+        "weapon": [
+          "Scythe of vitur",
+          "Dragon hunter lance",
+          "Soulreaper axe",
+          "Ghrazi rapier",
+          "Blade of saeldor",
+          "Dual macuahuitl",
+          "Noxious halberd",
+          "Abyssal tentacle",
+          "Abyssal whip",
+          "Zamorakian hasta"
+        ],
+        "body": [
+          "Torva platebody",
+          "Oathplate chest",
+          "Inquisitor's hauberk",
+          "Bandos chestplate",
+          "Blood Moon chestplate",
+          "Fighter torso",
+          "Eclipse Moon chestplate",
+          "Blue Moon chestplate"
+        ],
+        "shield": [
+          "Avernic defender",
+          "Dragon defender"
+        ],
+        "legs": [
+          "Torva platelegs",
+          "Oathplate legs",
+          "Inquisitor's plateskirt",
+          "Bandos tassets",
+          "Blood Moon tassets",
+          "Eclipse Moon tassets",
+          "Blue Moon tassets"
+        ],
+        "hands": [
+          "Ferocious gloves",
+          "Barrows gloves"
+        ],
+        "feet": [
+          "Avernic treads (max)",
+          "Primordial boots",
+          "Aranea boots",
+          "Dragon boots"
+        ],
+        "ring": [
+          "Lightbearer",
+          "Ultor ring",
+          "Berserker ring (i)",
+          "Brimstone ring"
+        ]
       },
-      "specs": ["Bandos godsword", "Elder maul", "Dragon warhammer", "Zamorak godsword", "Voidwaker", "Dragon claws", "Bone dagger", "Arclight"]
+      "specs": [
+        "Bandos godsword",
+        "Elder maul",
+        "Dragon warhammer",
+        "Zamorak godsword",
+        "Voidwaker",
+        "Dragon claws",
+        "Bone dagger",
+        "Arclight"
+      ],
+      "aim": {
+        "STRENGTH": 3,
+        "SLASH_ATTACK": 1,
+        "STAB_ATTACK": 1,
+        "CRUSH_ATTACK": 1
+      },
+      "sets": [
+        {
+          "name": "Void",
+          "slots": {
+            "head": [
+              "Void melee helm"
+            ],
+            "body": [
+              "Elite void top",
+              "Void knight top"
+            ],
+            "legs": [
+              "Elite void robe",
+              "Void knight robe"
+            ],
+            "hands": [
+              "Void knight gloves"
+            ]
+          },
+          "unless": {
+            "body": [
+              "Torva platebody",
+              "Oathplate chest"
+            ]
+          }
+        }
+      ]
     },
     {
       "group": "Chambers of Xeric",
       "name": "Ranged",
       "slots": {
-        "head": ["Masori mask (f)", "Masori mask", "Armadyl helmet", "Crystal helm", "Eclipse Moon helm"],
-        "cape": ["Dizana's quiver", "Ava's assembler", "Ava's accumulator"],
-        "neck": ["Necklace of rupture", "Necklace of anguish", "Amulet of fury"],
-        "ammo": ["Seeking dragon arrow", "Ruby dragon bolts (e)", "Diamond ascension bolts (e)", "Dragon arrow", "Ruby bolts (e)", "Seeking amethyst arrow", "Amethyst arrow", "Atlatl dart"],
-        "weapon": ["Twisted bow", "Dragon hunter crossbow", "Zaryte crossbow", "Toxic blowpipe", "Bow of faerdhinen", "Armadyl crossbow", "Dragon crossbow", "Rune crossbow", "Eclipse atlatl"],
-        "body": ["Masori body (f)", "Masori body", "Armadyl chestplate", "Crystal body", "Blessed body", "Eclipse Moon chestplate", "Black d'hide body"],
-        "shield": ["Twisted buckler", "Dragonfire ward", "Odium ward"],
-        "legs": ["Masori chaps (f)", "Masori chaps", "Armadyl chainskirt", "Crystal legs", "Blessed chaps", "Eclipse Moon tassets", "Black d'hide chaps"],
-        "hands": ["Zaryte vambraces", "Barrows gloves"],
-        "feet": ["Avernic treads (max)", "Pegasian boots"],
-        "ring": ["Venator ring", "Lightbearer", "Ultor ring", "Berserker ring (i)", "Brimstone ring"]
+        "head": [
+          "Masori mask (f)",
+          "Masori mask",
+          "Armadyl helmet",
+          "Crystal helm",
+          "Eclipse Moon helm"
+        ],
+        "cape": [
+          "Dizana's quiver",
+          "Ava's assembler",
+          "Ava's accumulator"
+        ],
+        "neck": [
+          "Necklace of rupture",
+          "Necklace of anguish",
+          "Amulet of fury"
+        ],
+        "ammo": [
+          "Seeking dragon arrow",
+          "Ruby dragon bolts (e)",
+          "Diamond ascension bolts (e)",
+          "Dragon arrow",
+          "Ruby bolts (e)",
+          "Seeking amethyst arrow",
+          "Amethyst arrow",
+          "Atlatl dart"
+        ],
+        "weapon": [
+          "Twisted bow",
+          "Dragon hunter crossbow",
+          "Zaryte crossbow",
+          "Toxic blowpipe",
+          "Bow of faerdhinen",
+          "Armadyl crossbow",
+          "Dragon crossbow",
+          "Rune crossbow",
+          "Eclipse atlatl"
+        ],
+        "body": [
+          "Masori body (f)",
+          "Masori body",
+          "Armadyl chestplate",
+          "Crystal body",
+          "Blessed body",
+          "Eclipse Moon chestplate",
+          "Black d'hide body"
+        ],
+        "shield": [
+          "Twisted buckler",
+          "Dragonfire ward",
+          "Odium ward"
+        ],
+        "legs": [
+          "Masori chaps (f)",
+          "Masori chaps",
+          "Armadyl chainskirt",
+          "Crystal legs",
+          "Blessed chaps",
+          "Eclipse Moon tassets",
+          "Black d'hide chaps"
+        ],
+        "hands": [
+          "Zaryte vambraces",
+          "Barrows gloves"
+        ],
+        "feet": [
+          "Avernic treads (max)",
+          "Pegasian boots"
+        ],
+        "ring": [
+          "Venator ring",
+          "Lightbearer",
+          "Ultor ring",
+          "Berserker ring (i)",
+          "Brimstone ring"
+        ]
       },
-      "specs": ["Zaryte crossbow", "Tonalztics of ralos"]
+      "specs": [
+        "Zaryte crossbow",
+        "Tonalztics of ralos"
+      ],
+      "aim": {
+        "RANGED_STRENGTH": 3,
+        "RANGED_ATTACK": 1
+      },
+      "sets": [
+        {
+          "name": "Void",
+          "slots": {
+            "head": [
+              "Void ranger helm"
+            ],
+            "body": [
+              "Elite void top",
+              "Void knight top"
+            ],
+            "legs": [
+              "Elite void robe",
+              "Void knight robe"
+            ],
+            "hands": [
+              "Void knight gloves"
+            ]
+          },
+          "unless": {
+            "body": [
+              "Masori body (f)",
+              "Masori body"
+            ]
+          }
+        }
+      ]
     },
     {
       "group": "Chambers of Xeric",
       "name": "Magic",
       "slots": {
-        "head": ["Ancestral hat", "Virtus mask", "Ahrim's hood", "Blue Moon helm", "Bloodbark helm", "Dagon'hai hat", "Mystic hat"],
-        "cape": ["Imbued guthix cape", "Imbued saradomin cape", "Imbued zamorak cape"],
-        "neck": ["Occult necklace", "Amulet of fury"],
-        "weapon": ["Tumeken's shadow", "Eye of ayak", "Zorya's tome", "Sanguinesti staff", "Dragon hunter wand", "Trident of the swamp", "Trident of the seas", "Warped sceptre"],
-        "body": ["Ancestral robe top", "Virtus robe top", "Ahrim's robetop", "Blue Moon chestplate", "Bloodbark body", "Dagon'hai robe top", "Mystic robe top"],
-        "shield": ["Elidinis' ward (f)", "Tome of earth", "Tome of fire", "Arcane spirit shield", "Elidinis' ward", "Ancient wyvern shield", "Mage's book", "Malediction ward", "Book of the dead"],
-        "legs": ["Ancestral robe bottom", "Virtus robe bottom", "Ahrim's robeskirt", "Blue Moon tassets", "Bloodbark legs", "Dagon'hai robe bottom", "Mystic robe bottom"],
-        "hands": ["Confliction gauntlets", "Tormented bracelet", "Barrows gloves"],
-        "feet": ["Avernic treads (max)", "Eternal boots"],
-        "ring": ["Magus ring"]
+        "head": [
+          "Ancestral hat",
+          "Virtus mask",
+          "Ahrim's hood",
+          "Blue Moon helm",
+          "Bloodbark helm",
+          "Dagon'hai hat",
+          "Mystic hat"
+        ],
+        "cape": [
+          "Imbued guthix cape",
+          "Imbued saradomin cape",
+          "Imbued zamorak cape"
+        ],
+        "neck": [
+          "Occult necklace",
+          "Amulet of fury"
+        ],
+        "weapon": [
+          "Tumeken's shadow",
+          "Eye of ayak",
+          "Zorya's tome",
+          "Sanguinesti staff",
+          "Dragon hunter wand",
+          "Trident of the swamp",
+          "Trident of the seas",
+          "Warped sceptre"
+        ],
+        "body": [
+          "Ancestral robe top",
+          "Virtus robe top",
+          "Ahrim's robetop",
+          "Blue Moon chestplate",
+          "Bloodbark body",
+          "Dagon'hai robe top",
+          "Mystic robe top"
+        ],
+        "shield": [
+          "Elidinis' ward (f)",
+          "Tome of earth",
+          "Tome of fire",
+          "Arcane spirit shield",
+          "Elidinis' ward",
+          "Ancient wyvern shield",
+          "Mage's book",
+          "Malediction ward",
+          "Book of the dead"
+        ],
+        "legs": [
+          "Ancestral robe bottom",
+          "Virtus robe bottom",
+          "Ahrim's robeskirt",
+          "Blue Moon tassets",
+          "Bloodbark legs",
+          "Dagon'hai robe bottom",
+          "Mystic robe bottom"
+        ],
+        "hands": [
+          "Confliction gauntlets",
+          "Tormented bracelet",
+          "Barrows gloves"
+        ],
+        "feet": [
+          "Avernic treads (max)",
+          "Eternal boots"
+        ],
+        "ring": [
+          "Magus ring"
+        ]
       },
-      "specs": ["Zorya's tome"]
+      "specs": [
+        "Zorya's tome"
+      ],
+      "aim": {
+        "MAGIC_DAMAGE": 3,
+        "MAGIC_ATTACK": 1
+      },
+      "sets": [
+        {
+          "name": "Void",
+          "slots": {
+            "head": [
+              "Void mage helm"
+            ],
+            "body": [
+              "Elite void top",
+              "Void knight top"
+            ],
+            "legs": [
+              "Elite void robe",
+              "Void knight robe"
+            ],
+            "hands": [
+              "Void knight gloves"
+            ]
+          },
+          "unless": {
+            "body": [
+              "Ancestral robe top",
+              "Virtus robe top"
+            ]
+          }
+        }
+      ]
     }
   ]
 }
