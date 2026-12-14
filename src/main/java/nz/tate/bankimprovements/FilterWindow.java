@@ -8,10 +8,12 @@ import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
-import java.util.EnumSet;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
-import java.util.Set;
+import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 import javax.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Client;
@@ -27,8 +29,8 @@ import net.runelite.client.ui.overlay.tooltip.Tooltip;
 import net.runelite.client.ui.overlay.tooltip.TooltipManager;
 
 /**
- * The bank filter window: a game-style window, drawn with the game's own sprites, holding
- * toggle icons. With any turned on the bank shows only items matching one of them.
+ * The bank filter window: a game-style window, drawn with the game's own sprites, holding the
+ * slot icons, stat buttons and options of a {@link BankFilter}.
  *
  * It's drawn as an overlay rather than built from widgets so it can be dragged anywhere by its
  * title bar or any empty part; clicks inside it are kept from the game.
@@ -67,19 +69,68 @@ class FilterWindow extends Overlay implements MouseListener
 		}
 	}
 
+	/** Something clickable, at a position relative to the window's content area. */
+	private static final class Control
+	{
+		final Rectangle area;
+		final Supplier<String> label;
+		final int sprite;
+		final BooleanSupplier on;
+		final Runnable click;
+		final Supplier<String> tooltip;
+
+		Control(Rectangle area, Supplier<String> label, int sprite, BooleanSupplier on, Runnable click, Supplier<String> tooltip)
+		{
+			this.area = area;
+			this.label = label;
+			this.sprite = sprite;
+			this.on = on;
+			this.click = click;
+			this.tooltip = tooltip;
+		}
+	}
+
+	private static final class Label
+	{
+		final String text;
+		final int x;
+		final int y;
+
+		Label(String text, int x, int y)
+		{
+			this.text = text;
+			this.x = x;
+			this.y = y;
+		}
+	}
+
 	// Equipment tab spacing: 36px tiles with small gaps.
 	private static final int TILE = 36;
 	private static final int CELL_X = 41;
 	private static final int CELL_Y = 39;
-	private static final int GRID_COLUMNS = 3;
-	private static final int GRID_ROWS = 5;
+	private static final int DOLL_WIDTH = 2 * CELL_X + TILE;
+	private static final int DOLL_HEIGHT = 4 * CELL_Y + TILE;
+	private static final int COLUMN_GAP = 14;
+
+	private static final int BUTTON_WIDTH = 46;
+	private static final int WIDE_BUTTON_WIDTH = 77;
+	private static final int BUTTON_HEIGHT = 18;
+	private static final int BUTTON_GAP = 3;
+	private static final int LABEL_HEIGHT = 14;
+	private static final int PANEL_WIDTH = 5 * BUTTON_WIDTH + 4 * BUTTON_GAP;
+
 	private static final int TITLE_HEIGHT = 24;
 	private static final int PADDING = 10;
-	private static final int MIN_INNER_WIDTH = 150;
 	private static final String TITLE = "Bank filters";
-	private static final Color TITLE_COLOUR = new Color(0xff981f);
+
+	private static final Color ORANGE = new Color(0xff981f);
 	private static final Color BACKGROUND = new Color(0x3e3529);
 	private static final Color DIVIDER = new Color(0x2a241b);
+	private static final Color BUTTON = new Color(0x4b4237);
+	private static final Color BUTTON_HOVER = new Color(0x5a5043);
+	private static final Color BUTTON_ON = new Color(0x7a5222);
+	private static final Color BUTTON_EDGE = new Color(0x1e1a14);
+	private static final Color BUTTON_LIGHT = new Color(0x655b4c);
 
 	// The dark stone tile behind game windows.
 	private static final int SPRITE_BACKGROUND = 297;
@@ -93,7 +144,12 @@ class FilterWindow extends Overlay implements MouseListener
 	private final TooltipManager tooltipManager;
 	private final Map<Integer, BufferedImage> sprites = new HashMap<>();
 
-	private final Set<Slot> selected = EnumSet.noneOf(Slot.class);
+	private final BankFilter filter = new BankFilter();
+	private final List<Control> controls = new ArrayList<>();
+	private final List<Label> labels = new ArrayList<>();
+	private int contentWidth;
+	private int contentHeight;
+
 	private Runnable onChange = () -> { };
 	private boolean open;
 	private boolean bankOpen;
@@ -110,6 +166,82 @@ class FilterWindow extends Overlay implements MouseListener
 		setPosition(OverlayPosition.DYNAMIC);
 		setLayer(OverlayLayer.ABOVE_WIDGETS);
 		setMovable(false);
+		buildControls();
+	}
+
+	private void buildControls()
+	{
+		for (Slot slot : Slot.values())
+		{
+			controls.add(new Control(new Rectangle(slot.column * CELL_X, slot.row * CELL_Y, TILE, TILE), null, slot.sprite,
+				() -> filter.slots.contains(slot.slotIdx),
+				() ->
+				{
+					if (!filter.slots.remove(slot.slotIdx))
+					{
+						filter.slots.add(slot.slotIdx);
+					}
+				},
+				() -> (filter.slots.contains(slot.slotIdx) ? "Stop showing " : "Show ") + slot.label.toLowerCase() + " items"));
+		}
+
+		int x = DOLL_WIDTH + COLUMN_GAP;
+		int y = 0;
+		BankFilter.Stat[] stats = BankFilter.Stat.values();
+		y = statRow("Attack bonus", stats, 0, 5, x, y);
+		y = statRow("Defence bonus", stats, 5, 10, x, y);
+		y = statRow("Other", stats, 10, 15, x, y);
+		y = statRow(null, stats, 15, stats.length, x, y - LABEL_HEIGHT);
+
+		labels.add(new Label("Options", x, y));
+		y += LABEL_HEIGHT;
+		int[] columns = {x, x + WIDE_BUTTON_WIDTH + BUTTON_GAP, x + 2 * (WIDE_BUTTON_WIDTH + BUTTON_GAP)};
+		option(columns[0], y, () -> "Best per slot", () -> filter.bestPerSlot,
+			() -> filter.bestPerSlot = !filter.bestPerSlot,
+			() -> filter.stat == null ? "Pick a stat first: keeps only the best item in each slot" : "Keep only the best item in each slot");
+		option(columns[1], y, () -> "Stackable", () -> filter.stackableOnly,
+			() -> filter.stackableOnly = !filter.stackableOnly, () -> "Only stackable items");
+		option(columns[2], y, () -> "No placeholders", () -> filter.hidePlaceholders,
+			() -> filter.hidePlaceholders = !filter.hidePlaceholders, () -> "Hide placeholders");
+		y += BUTTON_HEIGHT + BUTTON_GAP;
+		option(columns[0], y, () -> filter.trade.label, () -> filter.trade != BankFilter.Trade.ANY,
+			() -> filter.trade = BankFilter.Trade.values()[(filter.trade.ordinal() + 1) % BankFilter.Trade.values().length],
+			() -> "Click to cycle: any, tradeable, untradeable");
+		option(columns[1], y, () -> filter.hands.label, () -> filter.hands != BankFilter.Hands.ANY,
+			() -> filter.hands = BankFilter.Hands.values()[(filter.hands.ordinal() + 1) % BankFilter.Hands.values().length],
+			() -> "Click to cycle: any, 1-handed weapons, 2-handed weapons");
+		option(columns[2], y, () -> BankFilter.PRICE_LABELS[filter.priceStep], () -> filter.priceStep > 0,
+			() -> filter.priceStep = (filter.priceStep + 1) % BankFilter.PRICE_STEPS.length,
+			() -> "Click to cycle the lowest GE price per item");
+		y += BUTTON_HEIGHT + BUTTON_GAP;
+		option(columns[2], y, () -> "Clear all", () -> false, filter::clear, () -> "Turn every filter off");
+		y += BUTTON_HEIGHT;
+
+		contentWidth = DOLL_WIDTH + COLUMN_GAP + PANEL_WIDTH;
+		contentHeight = Math.max(DOLL_HEIGHT, y);
+	}
+
+	private int statRow(String label, BankFilter.Stat[] stats, int from, int to, int x, int y)
+	{
+		if (label != null)
+		{
+			labels.add(new Label(label, x, y));
+		}
+		y += LABEL_HEIGHT;
+		for (int i = from; i < to; i++)
+		{
+			BankFilter.Stat stat = stats[i];
+			Rectangle area = new Rectangle(x + (i - from) * (BUTTON_WIDTH + BUTTON_GAP), y, BUTTON_WIDTH, BUTTON_HEIGHT);
+			controls.add(new Control(area, () -> stat.label, -1, () -> filter.stat == stat,
+				() -> filter.stat = filter.stat == stat ? null : stat,
+				() -> filter.stat == stat ? "Stop sorting by " + stat.description : "Sort by " + stat.description + ", best first"));
+		}
+		return y + BUTTON_HEIGHT + BUTTON_GAP + 2;
+	}
+
+	private void option(int x, int y, Supplier<String> label, BooleanSupplier on, Runnable click, Supplier<String> tooltip)
+	{
+		controls.add(new Control(new Rectangle(x, y, WIDE_BUTTON_WIDTH, BUTTON_HEIGHT), label, -1, on, click, tooltip));
 	}
 
 	void setOnChange(Runnable onChange)
@@ -117,15 +249,9 @@ class FilterWindow extends Overlay implements MouseListener
 		this.onChange = onChange;
 	}
 
-	/** The game slot indexes turned on, empty when not filtering. */
-	Set<Integer> selectedSlots()
+	BankFilter filter()
 	{
-		Set<Integer> slots = new java.util.HashSet<>();
-		for (Slot slot : selected)
-		{
-			slots.add(slot.slotIdx);
-		}
-		return slots;
+		return filter;
 	}
 
 	boolean isOpen()
@@ -143,11 +269,11 @@ class FilterWindow extends Overlay implements MouseListener
 	{
 		this.open = open;
 		dragOffset = null;
-		if (!open && !selected.isEmpty())
+		if (!open && filter.active())
 		{
-			selected.clear();
-			onChange.run();
+			filter.clear();
 		}
+		onChange.run();
 	}
 
 	void setBankOpen(boolean bankOpen)
@@ -189,12 +315,8 @@ class FilterWindow extends Overlay implements MouseListener
 		g.drawLine(title.x, title.y + title.height, title.x + title.width, title.y + title.height);
 		g.setFont(FontManager.getRunescapeBoldFont());
 		FontMetrics fm = g.getFontMetrics();
-		int textX = title.x + (title.width - fm.stringWidth(TITLE)) / 2;
-		int textY = title.y + (title.height + fm.getAscent()) / 2 - 2;
-		g.setColor(Color.BLACK);
-		g.drawString(TITLE, textX + 1, textY + 1);
-		g.setColor(TITLE_COLOUR);
-		g.drawString(TITLE, textX, textY);
+		shadowText(g, TITLE, title.x + (title.width - fm.stringWidth(TITLE)) / 2,
+			title.y + (title.height + fm.getAscent()) / 2 - 2, ORANGE);
 
 		Rectangle close = closeButton(bounds);
 		BufferedImage closeImage = sprite(mouse != null && close.contains(mouse) ? SPRITE_CLOSE_HOVER : SPRITE_CLOSE);
@@ -203,31 +325,75 @@ class FilterWindow extends Overlay implements MouseListener
 			g.drawImage(closeImage, close.x, close.y, null);
 		}
 
-		// Slot toggles
-		Slot hovered = null;
-		for (Slot slot : Slot.values())
+		Point origin = contentOrigin(bounds);
+		g.setFont(FontManager.getRunescapeSmallFont());
+		for (Label label : labels)
 		{
-			Rectangle r = tileBounds(bounds, slot);
-			BufferedImage tile = sprite(selected.contains(slot) ? SPRITE_TILE_SELECTED : SPRITE_TILE);
-			if (tile != null)
+			shadowText(g, label.text, origin.x + label.x, origin.y + label.y + 11, ORANGE);
+		}
+
+		Control hovered = null;
+		for (Control control : controls)
+		{
+			Rectangle r = new Rectangle(control.area);
+			r.translate(origin.x, origin.y);
+			boolean over = mouse != null && r.contains(mouse);
+			if (over)
 			{
-				g.drawImage(tile, r.x, r.y, r.width, r.height, null);
+				hovered = control;
 			}
-			BufferedImage icon = sprite(slot.sprite);
-			if (icon != null)
+			if (control.sprite >= 0)
 			{
-				g.drawImage(icon, r.x + (r.width - icon.getWidth()) / 2, r.y + (r.height - icon.getHeight()) / 2, null);
+				drawTile(g, r, control);
 			}
-			if (mouse != null && r.contains(mouse))
+			else
 			{
-				hovered = slot;
+				drawButton(g, r, control, over);
 			}
 		}
 		if (hovered != null && dragOffset == null)
 		{
-			tooltipManager.add(new Tooltip((selected.contains(hovered) ? "Hide " : "Show only ") + hovered.label.toLowerCase() + " items"));
+			tooltipManager.add(new Tooltip(hovered.tooltip.get()));
 		}
 		return null;
+	}
+
+	private void drawTile(Graphics2D g, Rectangle r, Control control)
+	{
+		BufferedImage tile = sprite(control.on.getAsBoolean() ? SPRITE_TILE_SELECTED : SPRITE_TILE);
+		if (tile != null)
+		{
+			g.drawImage(tile, r.x, r.y, r.width, r.height, null);
+		}
+		BufferedImage icon = sprite(control.sprite);
+		if (icon != null)
+		{
+			g.drawImage(icon, r.x + (r.width - icon.getWidth()) / 2, r.y + (r.height - icon.getHeight()) / 2, null);
+		}
+	}
+
+	private void drawButton(Graphics2D g, Rectangle r, Control control, boolean over)
+	{
+		boolean on = control.on.getAsBoolean();
+		g.setColor(on ? BUTTON_ON : over ? BUTTON_HOVER : BUTTON);
+		g.fillRect(r.x, r.y, r.width, r.height);
+		g.setColor(BUTTON_LIGHT);
+		g.drawLine(r.x + 1, r.y + 1, r.x + r.width - 2, r.y + 1);
+		g.drawLine(r.x + 1, r.y + 1, r.x + 1, r.y + r.height - 2);
+		g.setColor(BUTTON_EDGE);
+		g.drawRect(r.x, r.y, r.width - 1, r.height - 1);
+		String text = control.label.get();
+		FontMetrics fm = g.getFontMetrics();
+		shadowText(g, text, r.x + (r.width - fm.stringWidth(text)) / 2, r.y + (r.height + fm.getAscent()) / 2 - 1,
+			on ? Color.WHITE : ORANGE);
+	}
+
+	private static void shadowText(Graphics2D g, String text, int x, int y, Color colour)
+	{
+		g.setColor(Color.BLACK);
+		g.drawString(text, x + 1, y + 1);
+		g.setColor(colour);
+		g.drawString(text, x, y);
 	}
 
 	private void drawBorder(Graphics2D g, Rectangle b)
@@ -311,18 +477,21 @@ class FilterWindow extends Overlay implements MouseListener
 
 	private Rectangle bounds()
 	{
-		int gridWidth = (GRID_COLUMNS - 1) * CELL_X + TILE;
-		int gridHeight = (GRID_ROWS - 1) * CELL_Y + TILE;
-		int width = Math.max(MIN_INNER_WIDTH, gridWidth + PADDING * 2) + borderX() * 2;
-		int height = TITLE_HEIGHT + gridHeight + PADDING * 2 + borderY() * 2;
+		int width = contentWidth + PADDING * 2 + borderX() * 2;
+		int height = TITLE_HEIGHT + contentHeight + PADDING * 2 + borderY() * 2;
 		if (position == null)
 		{
 			// First time: to the left of the middle of the game view, beside the bank.
-			position = new Point(Math.max(0, client.getCanvasWidth() / 2 - 420), Math.max(0, client.getCanvasHeight() / 2 - height / 2));
+			position = new Point(Math.max(0, client.getCanvasWidth() / 2 - 300 - width), Math.max(0, client.getCanvasHeight() / 2 - height / 2));
 		}
 		int x = Math.max(0, Math.min(position.x, client.getCanvasWidth() - width));
 		int y = Math.max(0, Math.min(position.y, client.getCanvasHeight() - height));
 		return new Rectangle(x, y, width, height);
+	}
+
+	private Point contentOrigin(Rectangle b)
+	{
+		return new Point(b.x + borderX() + PADDING, b.y + borderY() + TITLE_HEIGHT + PADDING);
 	}
 
 	private Rectangle titleBar(Rectangle b)
@@ -337,14 +506,6 @@ class FilterWindow extends Overlay implements MouseListener
 		int w = close == null ? 16 : close.getWidth();
 		int h = close == null ? 16 : close.getHeight();
 		return new Rectangle(title.x + title.width - w - 2, title.y + (title.height - h) / 2, w, h);
-	}
-
-	private Rectangle tileBounds(Rectangle b, Slot slot)
-	{
-		int gridWidth = (GRID_COLUMNS - 1) * CELL_X + TILE;
-		int left = b.x + (b.width - gridWidth) / 2;
-		int top = b.y + borderY() + TITLE_HEIGHT + PADDING;
-		return new Rectangle(left + slot.column * CELL_X, top + slot.row * CELL_Y, TILE, TILE);
 	}
 
 	// Mouse: the window takes every press inside it, so the game never sees those clicks.
@@ -363,7 +524,6 @@ class FilterWindow extends Overlay implements MouseListener
 			return e;
 		}
 		e.consume();
-		log.info("[BANKDBG] FILTER press at {},{} button {} (window {},{})", p.x - b.x, p.y - b.y, e.getButton(), b.x, b.y);
 		if (e.getButton() != MouseEvent.BUTTON1)
 		{
 			return e;
@@ -373,14 +533,14 @@ class FilterWindow extends Overlay implements MouseListener
 			setOpen(false);
 			return e;
 		}
-		for (Slot slot : Slot.values())
+		Point origin = contentOrigin(b);
+		for (Control control : controls)
 		{
-			if (tileBounds(b, slot).contains(p))
+			Rectangle r = new Rectangle(control.area);
+			r.translate(origin.x, origin.y);
+			if (r.contains(p))
 			{
-				if (!selected.remove(slot))
-				{
-					selected.add(slot);
-				}
+				control.click.run();
 				onChange.run();
 				return e;
 			}
@@ -397,7 +557,6 @@ class FilterWindow extends Overlay implements MouseListener
 		if (dragOffset != null)
 		{
 			position = new Point(e.getX() - dragOffset.x, e.getY() - dragOffset.y);
-			log.debug("[BANKDBG] FILTER drag to {}", position);
 			e.consume();
 		}
 		return e;

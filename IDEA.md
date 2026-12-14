@@ -79,7 +79,9 @@ Launcher first).
      bank keeps them for next time. Slot from ItemManager.getItemStats(...).getEquipment().
 
 5. **Best-in-slot filters** (Dan, 2026-12-14): find the best item for a stat, such as
-   prayer, strength, ranged strength or ranged accuracy. *Proposal, not built.*
+   prayer, strength, ranged strength or ranged accuracy. *Built (first version), in the
+   filter window: stat buttons, options and Clear all; logic in BankFilter (unit tested),
+   values drawn by StatOverlay.*
    - Stat sort: pick one stat, and the bank shows only items with that stat above 0, best
      first, with the value drawn on each item. Data is in RuneLite's ItemEquipmentStats:
      stab/slash/crush/magic/ranged attack and defence, melee strength, ranged strength,

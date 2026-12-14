@@ -1,0 +1,221 @@
+package nz.tate.bankimprovements;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.function.ToDoubleFunction;
+
+/**
+ * What the filter window has turned on, and whether an item passes it. Pure logic, so it can be
+ * unit tested: the plugin turns each bank item into an {@link Info}.
+ *
+ * Slots combine with OR; every other group narrows further (AND). Picking a stat keeps only items
+ * that have it and sorts them best first.
+ */
+final class BankFilter
+{
+	static final int WEAPON_SLOT = 3;
+
+	enum Stat
+	{
+		STAB_ATTACK("Stab", "stab attack", i -> i.stabAttack),
+		SLASH_ATTACK("Slash", "slash attack", i -> i.slashAttack),
+		CRUSH_ATTACK("Crush", "crush attack", i -> i.crushAttack),
+		MAGIC_ATTACK("Magic", "magic attack", i -> i.magicAttack),
+		RANGED_ATTACK("Range", "ranged attack", i -> i.rangedAttack),
+		STAB_DEFENCE("Stab", "stab defence", i -> i.stabDefence),
+		SLASH_DEFENCE("Slash", "slash defence", i -> i.slashDefence),
+		CRUSH_DEFENCE("Crush", "crush defence", i -> i.crushDefence),
+		MAGIC_DEFENCE("Magic", "magic defence", i -> i.magicDefence),
+		RANGED_DEFENCE("Range", "ranged defence", i -> i.rangedDefence),
+		STRENGTH("Str", "melee strength", i -> i.strength),
+		RANGED_STRENGTH("Rng str", "ranged strength", i -> i.rangedStrength),
+		MAGIC_DAMAGE("Mag dmg", "magic damage", i -> i.magicDamage),
+		PRAYER("Prayer", "prayer bonus", i -> i.prayer),
+		// Lower is better for these two: fastest weapons and lightest gear first.
+		SPEED("Speed", "attack speed (fastest first)", i -> i.attackSpeed),
+		WEIGHT("Weight", "weight (lightest first)", i -> i.weight);
+
+		final String label;
+		final String description;
+		final ToDoubleFunction<Info> value;
+
+		Stat(String label, String description, ToDoubleFunction<Info> value)
+		{
+			this.label = label;
+			this.description = description;
+			this.value = value;
+		}
+
+		boolean lowerIsBetter()
+		{
+			return this == SPEED || this == WEIGHT;
+		}
+
+		/** Whether the item has this stat at all: the items shown while it's picked. */
+		boolean applies(Info info)
+		{
+			if (!info.equipable)
+			{
+				return false;
+			}
+			switch (this)
+			{
+				case SPEED:
+					return info.slot == WEAPON_SLOT && info.attackSpeed > 0;
+				case WEIGHT:
+					return true;
+				default:
+					return value.applyAsDouble(info) > 0;
+			}
+		}
+
+		String format(Info info)
+		{
+			double v = value.applyAsDouble(info);
+			switch (this)
+			{
+				case WEIGHT:
+					return String.format("%.1fkg", v);
+				case MAGIC_DAMAGE:
+					return String.format("+%.0f%%", v);
+				case SPEED:
+					return String.format("%.0ft", v);
+				default:
+					return String.format("+%.0f", v);
+			}
+		}
+	}
+
+	enum Trade
+	{
+		ANY("Any trade"), TRADEABLE("Tradeable"), UNTRADEABLE("Untradeable");
+
+		final String label;
+
+		Trade(String label)
+		{
+			this.label = label;
+		}
+	}
+
+	enum Hands
+	{
+		ANY("Any hands"), ONE("1-handed"), TWO("2-handed");
+
+		final String label;
+
+		Hands(String label)
+		{
+			this.label = label;
+		}
+	}
+
+	static final long[] PRICE_STEPS = {0, 100_000, 1_000_000, 10_000_000};
+	static final String[] PRICE_LABELS = {"Any price", "100k+ each", "1m+ each", "10m+ each"};
+
+	/** What the plugin knows about a bank item. */
+	static final class Info
+	{
+		boolean equipable;
+		int slot = -1;
+		boolean twoHanded;
+		double stabAttack, slashAttack, crushAttack, magicAttack, rangedAttack;
+		double stabDefence, slashDefence, crushDefence, magicDefence, rangedDefence;
+		double strength, rangedStrength, magicDamage, prayer, attackSpeed, weight;
+		boolean tradeable;
+		boolean stackable;
+		boolean placeholder;
+		long price;
+	}
+
+	final Set<Integer> slots = new HashSet<>();
+	Stat stat;
+	boolean bestPerSlot;
+	Trade trade = Trade.ANY;
+	Hands hands = Hands.ANY;
+	boolean stackableOnly;
+	boolean hidePlaceholders;
+	int priceStep;
+
+	boolean active()
+	{
+		return !slots.isEmpty() || stat != null || trade != Trade.ANY || hands != Hands.ANY
+			|| stackableOnly || hidePlaceholders || priceStep > 0;
+	}
+
+	void clear()
+	{
+		slots.clear();
+		stat = null;
+		bestPerSlot = false;
+		trade = Trade.ANY;
+		hands = Hands.ANY;
+		stackableOnly = false;
+		hidePlaceholders = false;
+		priceStep = 0;
+	}
+
+	boolean matches(Info info)
+	{
+		if (!slots.isEmpty() && !(info.equipable && slots.contains(info.slot)))
+		{
+			return false;
+		}
+		if (stat != null && !stat.applies(info))
+		{
+			return false;
+		}
+		if (trade == Trade.TRADEABLE && !info.tradeable || trade == Trade.UNTRADEABLE && info.tradeable)
+		{
+			return false;
+		}
+		boolean weapon = info.equipable && info.slot == WEAPON_SLOT;
+		if (hands == Hands.ONE && !(weapon && !info.twoHanded) || hands == Hands.TWO && !(weapon && info.twoHanded))
+		{
+			return false;
+		}
+		if (stackableOnly && !info.stackable || hidePlaceholders && info.placeholder)
+		{
+			return false;
+		}
+		return info.price >= PRICE_STEPS[priceStep];
+	}
+
+	/** Best first for the picked stat; equal when no stat is picked, so other orders stand. */
+	Comparator<Info> order()
+	{
+		if (stat == null)
+		{
+			return (a, b) -> 0;
+		}
+		Comparator<Info> byValue = Comparator.comparingDouble(stat.value);
+		return stat.lowerIsBetter() ? byValue : byValue.reversed();
+	}
+
+	/**
+	 * With "best per slot" on, keeps only the first item of each slot from an already sorted
+	 * list, so the result is one pick per slot. Off, or with no stat picked, keeps everything.
+	 */
+	<T> List<T> keepBest(List<T> sorted, Function<T, Info> info)
+	{
+		if (!bestPerSlot || stat == null)
+		{
+			return sorted;
+		}
+		Set<Integer> seen = new HashSet<>();
+		List<T> kept = new ArrayList<>();
+		for (T t : sorted)
+		{
+			Info i = info.apply(t);
+			if (seen.add(i.slot))
+			{
+				kept.add(t);
+			}
+		}
+		return kept;
+	}
+}

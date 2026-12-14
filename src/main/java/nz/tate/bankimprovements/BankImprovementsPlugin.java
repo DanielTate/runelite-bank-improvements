@@ -15,6 +15,7 @@ import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.ChatMessageType;
 import net.runelite.api.Client;
 import net.runelite.api.Item;
+import net.runelite.api.ItemComposition;
 import net.runelite.api.ItemContainer;
 import net.runelite.api.Menu;
 import net.runelite.api.MenuAction;
@@ -226,6 +227,11 @@ public class BankImprovementsPlugin extends Plugin
 	private static final int FILTER_BUTTON_SIZE = 20;
 	private static final int FILTER_BUTTON_GAP = 4;
 	private Widget filterButton;
+	// The stat the last layout sorted by, for the value drawn on each item.
+	private volatile BankFilter.Stat shownStat;
+
+	@Inject
+	private StatOverlay statOverlay;
 
 	@Provides
 	BankImprovementsConfig provideConfig(ConfigManager configManager)
@@ -244,6 +250,7 @@ public class BankImprovementsPlugin extends Plugin
 			bankSearch.layoutBank();
 		}));
 		overlayManager.add(filterWindow);
+		overlayManager.add(statOverlay);
 		// First in line, so no other mouse listener can take the window's drags.
 		mouseManager.registerMouseListener(0, filterWindow);
 		clientThread.invokeLater(() -> widen(true));
@@ -254,6 +261,7 @@ public class BankImprovementsPlugin extends Plugin
 	{
 		filterWindow.setOpen(false);
 		overlayManager.remove(filterWindow);
+		overlayManager.remove(statOverlay);
 		mouseManager.unregisterMouseListener(filterWindow);
 		spriteManager.removeSpriteOverrides(Sprites.values());
 		clientThread.invokeLater(() ->
@@ -533,8 +541,11 @@ public class BankImprovementsPlugin extends Plugin
 		}
 
 		String search = activeSearch();
-		Set<Integer> filterSlots = filterWindow.selectedSlots();
-		boolean filtering = search != null || !filterSlots.isEmpty();
+		BankFilter filter = filterWindow.filter();
+		boolean filterOn = filter.active();
+		boolean filtering = search != null || filterOn;
+		Map<Integer, BankFilter.Info> infos = new HashMap<>();
+		java.util.function.Function<Widget, BankFilter.Info> info = w -> infos.computeIfAbsent(w.getIndex(), i -> filterInfo(w));
 
 		// Search and filter results are one list, so tab headers, separator lines and empty-slot
 		// fillers are hidden then and shown again afterwards. Items the filter hid are just
@@ -561,7 +572,7 @@ public class BankImprovementsPlugin extends Plugin
 			{
 				continue;
 			}
-			if (filtering && (!isItem(child) || !filterSlots.isEmpty() && !matchesFilter(child.getItemId(), filterSlots)))
+			if (filtering && (!isItem(child) || filterOn && !filter.matches(info.apply(child))))
 			{
 				child.setHidden(true);
 				hiddenForSearch.add(child);
@@ -589,15 +600,33 @@ public class BankImprovementsPlugin extends Plugin
 		ToIntFunction<Widget> bankY = w -> bankPos.get(w.getIndex())[1];
 
 		Comparator<Widget> bankOrder = Comparator.comparingInt(bankY).thenComparingInt(bankX);
+		Comparator<Widget> order = bankOrder;
 		if (search != null)
 		{
 			// Searching: best matches first, bank order between equal matches.
-			visible.sort(Comparator.comparingInt((Widget w) -> searchRank(search, w)).thenComparing(bankOrder));
+			order = Comparator.comparingInt((Widget w) -> searchRank(search, w)).thenComparing(bankOrder);
 		}
-		else
+		if (filter.stat != null)
 		{
-			visible.sort(bankOrder);
+			// A picked stat comes before everything else: best first.
+			Comparator<BankFilter.Info> byStat = filter.order();
+			order = Comparator.<Widget, BankFilter.Info>comparing(info, byStat).thenComparing(order);
 		}
+		visible.sort(order);
+		if (filterOn)
+		{
+			List<Widget> kept = filter.keepBest(visible, info);
+			for (Widget w : visible)
+			{
+				if (!kept.contains(w))
+				{
+					w.setHidden(true);
+					hiddenForSearch.add(w);
+				}
+			}
+			visible = new ArrayList<>(kept);
+		}
+		shownStat = filter.stat;
 
 		int firstX = Integer.MAX_VALUE;
 		int firstY = Integer.MAX_VALUE;
@@ -1446,12 +1475,56 @@ public class BankImprovementsPlugin extends Plugin
 		return score == FuzzyMatcher.NO_MATCH ? Integer.MAX_VALUE : score;
 	}
 
-	/** Whether the item is worn in one of the given equipment slots. */
-	private boolean matchesFilter(int itemId, Set<Integer> slots)
+	/** What the filter window needs to know about a bank item. */
+	private BankFilter.Info filterInfo(Widget w)
 	{
-		ItemStats stats = itemManager.getItemStats(itemManager.canonicalize(itemId));
-		ItemEquipmentStats equipment = stats == null ? null : stats.getEquipment();
-		return equipment != null && slots.contains(equipment.getSlot());
+		int id = itemManager.canonicalize(w.getItemId());
+		BankFilter.Info info = new BankFilter.Info();
+		ItemComposition item = itemManager.getItemComposition(id);
+		info.tradeable = item.isTradeable();
+		info.stackable = item.isStackable();
+		info.placeholder = w.getItemQuantity() == 0 || itemManager.getItemComposition(w.getItemId()).getPlaceholderTemplateId() != -1;
+		info.price = itemManager.getItemPrice(id);
+		ItemStats stats = itemManager.getItemStats(id);
+		if (stats != null)
+		{
+			info.weight = stats.getWeight();
+		}
+		ItemEquipmentStats e = stats == null ? null : stats.getEquipment();
+		if (stats != null && stats.isEquipable() && e != null)
+		{
+			info.equipable = true;
+			info.slot = e.getSlot();
+			info.twoHanded = e.isTwoHanded();
+			info.stabAttack = e.getAstab();
+			info.slashAttack = e.getAslash();
+			info.crushAttack = e.getAcrush();
+			info.magicAttack = e.getAmagic();
+			info.rangedAttack = e.getArange();
+			info.stabDefence = e.getDstab();
+			info.slashDefence = e.getDslash();
+			info.crushDefence = e.getDcrush();
+			info.magicDefence = e.getDmagic();
+			info.rangedDefence = e.getDrange();
+			info.strength = e.getStr();
+			info.rangedStrength = e.getRstr();
+			info.magicDamage = e.getMdmg();
+			info.prayer = e.getPrayer();
+			info.attackSpeed = e.getAspeed();
+		}
+		return info;
+	}
+
+	/** The stat value to draw on a bank item, or null when no stat is picked or it doesn't apply. */
+	String statLabel(Widget item)
+	{
+		BankFilter.Stat stat = shownStat;
+		if (stat == null || item == null || item.getParentId() != InterfaceID.Bankmain.ITEMS || !isItem(item))
+		{
+			return null;
+		}
+		BankFilter.Info info = filterInfo(item);
+		return stat.applies(info) ? stat.format(info) : null;
 	}
 
 	private String itemName(int itemId)
