@@ -108,9 +108,11 @@ Launcher first).
    - Not available without outside data: wear requirements and item categories (food,
      potions, teleports), apart from guessing from item names.
 
-6. **Monster / raid best in slot** (Dan, 2026-12-14). *Setups tab built with CoX melee,
-   ranged and magic (setups.json, from the wiki's CoX strategy page); monster search not
-   built.* Matching is by item name, ignoring case and bracketed variants; placeholders don't
+6. **Monster / raid best in slot** (Dan, 2026-12-14). *Setups tab built with CoX, ToB and
+   ToA, each melee/ranged/magic (setups.json, from the wiki's strategy pages); monster
+   search not built. Next after raids: popular bosses (Vorkath, Zulrah, GWD), then monster
+   search.* In ToB void is the standard ranged/magic gear (the wiki lists elite void top
+   above Masori), so ToB ranged uses void whenever it's complete. Matching is by item name, ignoring case and bracketed variants; placeholders don't
    count; a 2-handed pick means no shield; listed spec weapons you own are shown after the
    gear. Gear worn or in the inventory counts too (noted "on you" in the window).
    - Void (Dan uses elite void as his switch across styles): each setup has a Void set (style
