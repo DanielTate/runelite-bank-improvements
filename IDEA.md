@@ -164,6 +164,19 @@ Launcher first).
    - The bundled data needs a script in the repo to regenerate it from the wiki, plus
      credit (the wiki's content is CC BY-NC-SA 3.0).
 
+7. **Setups tab that scales** (Dan, 2026-12-14: one button per raid style won't fit once
+   bosses and monsters are added). *Proposal, not built.*
+   - Split "what" from "style": pick the activity from a list, then the style from a fixed
+     row (Main: Melee / Ranged / Magic; Switch to: Melee / Ranged / Magic; N-way). The style
+     rows never grow, however many activities there are.
+   - Category sub-tabs: Raids / Bosses / Monsters (Monsters once monster search exists).
+   - Activity list: a scrollable list (mouse wheel, game-style scrollbar), ~8 rows visible.
+     Pinned/recent activities at the top (right-click Pin; last 3 used).
+   - Search box over the list, typing filters with the fuzzy matcher ("vork" finds
+     Vorkath). Keys are captured only while the box is focused, so chat isn't affected.
+   - Alternative: a single dropdown. Compact, but slow to browse with 50+ bosses, so better
+     as a later "compact mode" than the main control.
+
 ## How the wide bank works
 
 - Config "Extra columns" (default 4, so 12 columns). Capped so the bank never grows wider than
