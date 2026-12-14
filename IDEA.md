@@ -70,7 +70,7 @@ Launcher first).
    ring. Turning icons on shows only bank items that fit those slots. More filters will be
    added later; it's meant as an interactive multi-filter.
    - Built as an overlay drawn with game sprites (steel border 310-315, background 297,
-     slot tiles 170/179, worn icons 156-166, close 535/536), dragged by the title bar; it
+     slot tiles 170/179, worn icons 156-166, close 535/536), dragged by the title bar or any empty part; it
      takes every click inside it and empties the game menu while hovered.
    - The button is a widget right of the bank's MENU_BUTTON (left of it is the slot counter), with our own funnel sprite
      (sprite override -27001). Dimmed while the window is closed.

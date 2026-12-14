@@ -13,6 +13,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import javax.inject.Inject;
+import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Client;
 import net.runelite.api.EquipmentInventorySlot;
 import net.runelite.api.gameval.SpriteID;
@@ -30,8 +31,9 @@ import net.runelite.client.ui.overlay.tooltip.TooltipManager;
  * toggle icons. With any turned on the bank shows only items matching one of them.
  *
  * It's drawn as an overlay rather than built from widgets so it can be dragged anywhere by its
- * title bar; clicks inside it are kept from the game.
+ * title bar or any empty part; clicks inside it are kept from the game.
  */
+@Slf4j
 class FilterWindow extends Overlay implements MouseListener
 {
 	/** An equipment-slot toggle, placed like the slots in the player's equipment tab. */
@@ -357,6 +359,7 @@ class FilterWindow extends Overlay implements MouseListener
 			return e;
 		}
 		e.consume();
+		log.info("[BANKDBG] FILTER press at {},{} button {} (window {},{})", p.x - b.x, p.y - b.y, e.getButton(), b.x, b.y);
 		if (e.getButton() != MouseEvent.BUTTON1)
 		{
 			return e;
@@ -378,10 +381,8 @@ class FilterWindow extends Overlay implements MouseListener
 				return e;
 			}
 		}
-		if (titleBar(b).contains(p) || p.y < b.y + borderY())
-		{
-			dragOffset = new Point(p.x - b.x, p.y - b.y);
-		}
+		// Anywhere that isn't a button drags the window, like the title bar of a desktop window.
+		dragOffset = new Point(p.x - b.x, p.y - b.y);
 		return e;
 	}
 
@@ -392,6 +393,7 @@ class FilterWindow extends Overlay implements MouseListener
 		if (dragOffset != null)
 		{
 			position = new Point(e.getX() - dragOffset.x, e.getY() - dragOffset.y);
+			log.debug("[BANKDBG] FILTER drag to {}", position);
 			e.consume();
 		}
 		return e;

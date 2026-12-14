@@ -244,7 +244,8 @@ public class BankImprovementsPlugin extends Plugin
 			bankSearch.layoutBank();
 		}));
 		overlayManager.add(filterWindow);
-		mouseManager.registerMouseListener(filterWindow);
+		// First in line, so no other mouse listener can take the window's drags.
+		mouseManager.registerMouseListener(0, filterWindow);
 		clientThread.invokeLater(() -> widen(true));
 	}
 
