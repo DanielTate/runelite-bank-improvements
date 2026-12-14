@@ -238,6 +238,8 @@ final class Setups
 		 * they can be worn the whole time, so they're part of the base, not the switch.
 		 */
 		final List<Map.Entry<String, T>> keepWorn = new ArrayList<>();
+		/** The slots every switch swaps (the same for all switches planned together). */
+		final List<String> slots = new ArrayList<>();
 	}
 
 	static <T> Switch<T> switchItems(Result<T> base, Result<T> target, Setup targetSetup, int ways)
@@ -325,6 +327,7 @@ final class Setups
 		for (int i = 0; i < targets.size(); i++)
 		{
 			Map<String, T> to = bySlot(targets.get(i));
+			plans.get(i).slots.addAll(chosen);
 			for (String slot : chosen)
 			{
 				T item = to.get(slot);

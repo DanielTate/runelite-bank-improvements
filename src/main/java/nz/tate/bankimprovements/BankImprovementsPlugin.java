@@ -22,6 +22,7 @@ import net.runelite.api.MenuAction;
 import net.runelite.api.MenuEntry;
 import net.runelite.api.ScriptID;
 import net.runelite.api.events.BeforeRender;
+import net.runelite.api.events.ClientTick;
 import net.runelite.api.events.CommandExecuted;
 import net.runelite.api.events.MenuEntryAdded;
 import net.runelite.api.events.PostMenuSort;
@@ -34,6 +35,7 @@ import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.gameval.InventoryID;
 import net.runelite.api.gameval.VarClientID;
 import net.runelite.api.gameval.VarbitID;
+import net.runelite.api.widgets.ItemQuantityMode;
 import net.runelite.api.widgets.JavaScriptCallback;
 import net.runelite.api.widgets.Widget;
 import net.runelite.api.widgets.WidgetConfig;
@@ -48,6 +50,8 @@ import net.runelite.client.game.SpriteManager;
 import net.runelite.client.game.SpriteOverride;
 import net.runelite.client.input.MouseManager;
 import net.runelite.client.ui.overlay.OverlayManager;
+import net.runelite.client.ui.overlay.tooltip.Tooltip;
+import net.runelite.client.ui.overlay.tooltip.TooltipManager;
 import net.runelite.client.plugins.bank.BankSearch;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.ConfigChanged;
@@ -234,6 +238,9 @@ public class BankImprovementsPlugin extends Plugin
 	@Inject
 	private com.google.gson.Gson gson;
 
+	@Inject
+	private TooltipManager tooltipManager;
+
 	@Provides
 	BankImprovementsConfig provideConfig(ConfigManager configManager)
 	{
@@ -300,6 +307,9 @@ public class BankImprovementsPlugin extends Plugin
 		{
 			restoreContainers();
 			filterWindow.setBankOpen(false);
+			// The bank's widgets are gone: forget the ghosts so no tooltip shows for them.
+			ghostWidgets.clear();
+			ghostTips.clear();
 		}
 	}
 
@@ -549,8 +559,9 @@ public class BankImprovementsPlugin extends Plugin
 		boolean filtering = search != null || filterOn || setup != null;
 		Map<Integer, BankFilter.Info> infos = new HashMap<>();
 		java.util.function.Function<Widget, BankFilter.Info> info = w -> infos.computeIfAbsent(w.getIndex(), i -> filterInfo(w));
-		// A setup shows only its picks, in equipment order: index -> place in that order.
-		Map<Integer, Integer> setupRank = setup == null ? null : pickSetup(setup, children, info);
+		// A setup shows only its picks, laid out in a grid of its own.
+		setupGrid = null;
+		Set<Integer> setupShown = setup == null ? null : pickSetup(setup, children, info);
 
 		// Search and filter results are one list, so tab headers, separator lines and empty-slot
 		// fillers are hidden then and shown again afterwards. Items the filter hid are just
@@ -569,6 +580,10 @@ public class BankImprovementsPlugin extends Plugin
 		{
 			blank.setHidden(true);
 		}
+		for (Widget ghost : ghostWidgets)
+		{
+			ghost.setHidden(true);
+		}
 
 		List<Widget> visible = new ArrayList<>();
 		// The top of the bank's own layout, before the filter hides anything: filtered results
@@ -576,7 +591,7 @@ public class BankImprovementsPlugin extends Plugin
 		int bankTop = Integer.MAX_VALUE;
 		for (Widget child : children)
 		{
-			if (child == null || child.isSelfHidden() || blankRefs.containsKey(child))
+			if (child == null || child.isSelfHidden() || isOurs(child))
 			{
 				continue;
 			}
@@ -587,7 +602,7 @@ public class BankImprovementsPlugin extends Plugin
 				bankTop = Math.min(bankTop, ours ? memory[1] : child.getOriginalY());
 			}
 			if (filtering && (!isItem(child)
-				|| setupRank != null && !setupRank.containsKey(child.getIndex())
+				|| setupShown != null && !setupShown.contains(child.getIndex())
 				|| filterOn && !filter.matches(info.apply(child))))
 			{
 				child.setHidden(true);
@@ -622,11 +637,7 @@ public class BankImprovementsPlugin extends Plugin
 			// Searching: best matches first, bank order between equal matches.
 			order = Comparator.comparingInt((Widget w) -> searchRank(search, w)).thenComparing(bankOrder);
 		}
-		if (setupRank != null)
-		{
-			order = Comparator.comparingInt((Widget w) -> setupRank.getOrDefault(w.getIndex(), Integer.MAX_VALUE));
-		}
-		else if (filter.hasStats())
+		if (filter.hasStats() && setupShown == null)
 		{
 			// Picked stats come before everything else: best weighted total first.
 			Comparator<BankFilter.Info> byStat = filter.order();
@@ -733,28 +744,41 @@ public class BankImprovementsPlugin extends Plugin
 			int sectionIndex = sections.size();
 			sections.add(section);
 
-			if (setupRank != null)
+			if (setupGrid != null)
 			{
-				// A setup: the main gear, then each switch starting on a new row.
+				// A setup: one row per setup part, each slot in its own column (when the bank
+				// is wide enough; otherwise packed left to right).
 				int row = 0;
-				int column = 0;
-				int group = -1;
-				for (Widget w : run)
+				int ghostsUsed = 0;
+				boolean fixedColumns = columns >= SLOT_COLUMNS.size();
+				for (Map<Integer, SetupCell> gridRow : setupGrid)
 				{
-					int g = setupRowOf.getOrDefault(w.getIndex(), 0);
-					if (group != -1 && (g != group || column == columns))
+					if (gridRow.isEmpty())
 					{
-						row++;
-						column = 0;
+						continue;
 					}
-					group = g;
-					int x = firstX + column * COLUMN_WIDTH;
-					int y = top + row * ROW_HEIGHT;
-					w.setOriginalX(x);
-					w.setOriginalY(y);
-					w.revalidate();
-					newEnd = Math.max(newEnd, y + w.getOriginalHeight());
-					column++;
+					List<Integer> keys = new ArrayList<>(gridRow.keySet());
+					Collections.sort(keys);
+					int packed = 0;
+					for (int key : keys)
+					{
+						int column = fixedColumns ? key : packed++;
+						int x = firstX + (column % columns) * COLUMN_WIDTH;
+						int y = top + (row + column / columns) * ROW_HEIGHT;
+						SetupCell cell = gridRow.get(key);
+						if (cell.widget != null)
+						{
+							cell.widget.setOriginalX(x);
+							cell.widget.setOriginalY(y);
+							cell.widget.revalidate();
+						}
+						else
+						{
+							placeGhost(items, ghostsUsed++, cell, x, y);
+						}
+						newEnd = Math.max(newEnd, y + ROW_HEIGHT);
+					}
+					row += 1 + (keys.size() > 0 && !fixedColumns ? (packed - 1) / columns : 0);
 				}
 				continue;
 			}
@@ -1285,6 +1309,7 @@ public class BankImprovementsPlugin extends Plugin
 	@Subscribe
 	public void onBeforeRender(BeforeRender event)
 	{
+		showGhostTooltip();
 		Widget over = null;
 		if (client.isDraggingWidget())
 		{
@@ -1521,9 +1546,29 @@ public class BankImprovementsPlugin extends Plugin
 		return score == FuzzyMatcher.NO_MATCH ? Integer.MAX_VALUE : score;
 	}
 
-	// While a setup is shown: which row group each bank item goes in (0 = the main setup, then
-	// one group per switch), so each starts on a new row.
-	private final Map<Integer, Integer> setupRowOf = new HashMap<>();
+	/** A cell of the setup grid: a bank item, or a ghost of an item the player doesn't own. */
+	private static final class SetupCell
+	{
+		final Widget widget;
+		final int ghostItemId;
+		final String tooltip;
+
+		SetupCell(Widget widget, int ghostItemId, String tooltip)
+		{
+			this.widget = widget;
+			this.ghostItemId = ghostItemId;
+			this.tooltip = tooltip;
+		}
+	}
+
+	/**
+	 * Each slot has its own column, so the switch rows line up under the main setup. Ammo and
+	 * spec weapons get rows of their own, so they never push the gear along.
+	 */
+	private static final List<String> SLOT_COLUMNS = List.of("head", "cape", "neck", "weapon", "body", "shield", "legs", "hands", "feet", "ring");
+
+	// The setup grid of the last layout: rows of column -> cell. Null when no setup is shown.
+	private List<Map<Integer, SetupCell>> setupGrid;
 
 	/** Something the player owns: a bank item widget, or an item worn or in the inventory. */
 	private static final class Owned
@@ -1540,15 +1585,16 @@ public class BankImprovementsPlugin extends Plugin
 
 	/**
 	 * Picks the setup's best owned item per slot, counting gear worn or carried too (it's
-	 * noted in the window rather than shown in the bank), and tells the window what it chose.
+	 * noted in the window rather than shown in the bank), plans the switches, and builds the
+	 * grid the bank shows. Returns the bank items shown.
 	 */
-	private Map<Integer, Integer> pickSetup(Setups.Setup setup, Widget[] children, java.util.function.Function<Widget, BankFilter.Info> info)
+	private Set<Integer> pickSetup(Setups.Setup setup, Widget[] children, java.util.function.Function<Widget, BankFilter.Info> info)
 	{
 		List<Owned> owned = new ArrayList<>();
 		for (Widget child : children)
 		{
 			// Placeholders don't count: the item isn't there.
-			if (child != null && !child.isSelfHidden() && isItem(child) && child.getItemQuantity() > 0)
+			if (child != null && !child.isSelfHidden() && !isOurs(child) && isItem(child) && child.getItemQuantity() > 0)
 			{
 				owned.add(new Owned(child, child.getItemId()));
 			}
@@ -1564,84 +1610,57 @@ public class BankImprovementsPlugin extends Plugin
 				}
 			}
 		}
-		Setups.Result<Owned> result = Setups.pick(setup, owned, o -> itemName(o.itemId),
-			o -> o.widget != null ? info.apply(o.widget) : itemInfo(o.itemId, 1));
-
-		Map<Integer, Integer> rank = new HashMap<>();
-		List<String> notes = new ArrayList<>();
-		setupRowOf.clear();
-		List<String> setupRows = new ArrayList<>();
-		// Switch items for slots the main setup leaves empty: worn all along, shown with it.
-		Map<String, Owned> keepWorn = new java.util.LinkedHashMap<>();
-		// Switches: after the main setup, each switch's items in the order they matter.
 		java.util.function.Function<Owned, BankFilter.Info> ownedInfo = o -> o.widget != null ? info.apply(o.widget) : itemInfo(o.itemId, 1);
-		List<String> switchNotes = new ArrayList<>();
-		List<Owned> switchOrder = new ArrayList<>();
+		java.util.function.Function<Owned, String> ownedName = o -> itemName(o.itemId);
+		Setups.Result<Owned> result = Setups.pick(setup, owned, ownedName, ownedInfo);
+
 		List<Setups.Setup> targets = filterWindow.activeSwitches();
 		List<Setups.Result<Owned>> targetResults = new ArrayList<>();
 		for (Setups.Setup target : targets)
 		{
-			targetResults.add(Setups.pick(target, owned, o -> itemName(o.itemId), ownedInfo));
+			targetResults.add(Setups.pick(target, owned, ownedName, ownedInfo));
 		}
 		List<Setups.Switch<Owned>> plans = Setups.switchItems(result, targetResults, targets, filterWindow.ways());
-		for (int t = 0; t < targets.size(); t++)
+
+		List<String> ownedNames = new ArrayList<>();
+		for (Owned o : owned)
 		{
-			Setups.Switch<Owned> plan = plans.get(t);
-			for (Map.Entry<String, Owned> kept : plan.keepWorn)
-			{
-				keepWorn.putIfAbsent(kept.getKey(), kept.getValue());
-			}
-			// Shown in equipment order, so every row reads the same way.
-			List<Map.Entry<String, Owned>> items = new ArrayList<>(plan.swaps);
-			items.sort(Comparator.comparingInt(e -> Setups.SLOT_ORDER.indexOf(e.getKey())));
-			int row = t + 1;
-			List<String> names = new ArrayList<>();
-			for (Map.Entry<String, Owned> item : items)
-			{
-				switchOrder.add(item.getValue());
-				if (item.getValue().widget != null)
-				{
-					setupRowOf.putIfAbsent(item.getValue().widget.getIndex(), row);
-				}
-				names.add(itemName(item.getValue().itemId) + (item.getValue().widget == null ? " (on you)" : ""));
-			}
-			switchNotes.add(targets.get(t).name + " switch (" + items.size() + "): " + (names.isEmpty() ? "nothing to swap" : String.join(", ", names)));
+			ownedNames.add(itemName(o.itemId));
 		}
+		List<String> notes = new ArrayList<>();
 		if (result.setUsed != null)
 		{
 			notes.add("Using your " + result.setUsed + " set.");
 		}
-		// The main row: its gear and anything kept worn, in equipment order, spec weapons last.
-		List<Map.Entry<String, Owned>> mainRow = new ArrayList<>(result.picks);
-		for (Map.Entry<String, Owned> kept : keepWorn.entrySet())
+
+		List<Map<Integer, SetupCell>> grid = new ArrayList<>();
+		Map<Integer, SetupCell> ammoRow = new java.util.LinkedHashMap<>();
+		Map<Integer, SetupCell> specRow = new java.util.LinkedHashMap<>();
+		Set<Integer> shown = new HashSet<>();
+		java.util.function.BiConsumer<Map<Integer, SetupCell>, Owned> addAmmo = (row, o) ->
 		{
-			mainRow.add(Map.entry("kept:" + kept.getKey(), kept.getValue()));
-		}
-		java.util.function.ToIntFunction<Map.Entry<String, Owned>> slotOrder = e ->
-		{
-			String slot = e.getKey().startsWith("kept:") ? e.getKey().substring(5) : e.getKey();
-			int i = Setups.SLOT_ORDER.indexOf(slot);
-			return i < 0 ? Integer.MAX_VALUE : i;
-		};
-		mainRow.sort(Comparator.comparingInt(slotOrder));
-		for (Map.Entry<String, Owned> pick : mainRow)
-		{
-			if (pick.getKey().startsWith("kept:"))
+			if (o.widget != null && shown.add(o.widget.getIndex()))
 			{
-				if (pick.getValue().widget != null)
+				ammoRow.put(ammoRow.size(), new SetupCell(o.widget, -1, null));
+			}
+		};
+
+		// Main row
+		Map<Integer, SetupCell> main = new HashMap<>();
+		for (Map.Entry<String, Owned> pick : result.picks)
+		{
+			String slot = pick.getKey();
+			Owned o = pick.getValue();
+			String label = Character.toUpperCase(slot.charAt(0)) + slot.substring(1);
+			if (slot.equals("spec"))
+			{
+				if (o.widget != null && shown.add(o.widget.getIndex()))
 				{
-					rank.putIfAbsent(pick.getValue().widget.getIndex(), rank.size());
+					specRow.put(specRow.size(), new SetupCell(o.widget, -1, null));
 				}
 				continue;
 			}
-			Owned o = pick.getValue();
-			String slot = pick.getKey();
-			String label = Character.toUpperCase(slot.charAt(0)) + slot.substring(1);
-			if (o.widget != null)
-			{
-				rank.putIfAbsent(o.widget.getIndex(), rank.size());
-			}
-			else
+			if (o.widget == null)
 			{
 				notes.add(label + ": " + itemName(o.itemId) + " (on you)");
 			}
@@ -1649,28 +1668,116 @@ public class BankImprovementsPlugin extends Plugin
 			{
 				notes.add(label + ": " + itemName(o.itemId) + " (nothing listed, best stats you own)");
 			}
+			if (slot.equals("ammo"))
+			{
+				addAmmo.accept(ammoRow, o);
+			}
+			else if (o.widget != null && shown.add(o.widget.getIndex()))
+			{
+				main.put(SLOT_COLUMNS.indexOf(slot), new SetupCell(o.widget, -1, null));
+			}
 		}
 		for (String slot : result.missing)
 		{
-			notes.add(Character.toUpperCase(slot.charAt(0)) + slot.substring(1) + ": nothing suitable");
-		}
-		for (Map.Entry<String, Owned> kept : keepWorn.entrySet())
-		{
-			Owned o = kept.getValue();
-			String slot = kept.getKey();
-			notes.add(Character.toUpperCase(slot.charAt(0)) + slot.substring(1) + ": " + itemName(o.itemId)
-				+ " (keep it worn: the main setup leaves that slot empty)");
-		}
-		for (Owned o : switchOrder)
-		{
-			if (o.widget != null)
+			SetupCell ghost = ghost(setup, slot, ownedNames, "you own nothing for this slot");
+			if (slot.equals("ammo"))
 			{
-				rank.putIfAbsent(o.widget.getIndex(), rank.size());
+				if (ghost != null)
+				{
+					ammoRow.put(ammoRow.size(), ghost);
+				}
 			}
+			else if (ghost != null)
+			{
+				main.put(SLOT_COLUMNS.indexOf(slot), ghost);
+			}
+		}
+		grid.add(main);
+
+		// Switch rows, each slot in its column; a shared switch slot this switch has nothing
+		// better for gets a ghost of the best item for it.
+		List<String> switchNotes = new ArrayList<>();
+		for (int t = 0; t < targets.size(); t++)
+		{
+			Setups.Switch<Owned> plan = plans.get(t);
+			Setups.Setup target = targets.get(t);
+			Setups.Result<Owned> targetResult = targetResults.get(t);
+			for (Map.Entry<String, Owned> kept : plan.keepWorn)
+			{
+				notes.add(Character.toUpperCase(kept.getKey().charAt(0)) + kept.getKey().substring(1) + ": "
+					+ itemName(kept.getValue().itemId) + " (keep it worn: the main setup leaves that slot empty)");
+				if (kept.getKey().equals("ammo"))
+				{
+					addAmmo.accept(ammoRow, kept.getValue());
+				}
+				else if (kept.getValue().widget != null && shown.add(kept.getValue().widget.getIndex()))
+				{
+					main.putIfAbsent(SLOT_COLUMNS.indexOf(kept.getKey()), new SetupCell(kept.getValue().widget, -1, null));
+				}
+			}
+			Map<Integer, SetupCell> row = new HashMap<>();
+			List<String> names = new ArrayList<>();
+			Map<String, Owned> swaps = new HashMap<>();
+			for (Map.Entry<String, Owned> swap : plan.swaps)
+			{
+				swaps.put(swap.getKey(), swap.getValue());
+			}
+			Map<String, Owned> targetSlots = Setups.bySlot(targetResult);
+			for (String slot : plan.slots)
+			{
+				Owned o = swaps.get(slot);
+				if (o != null)
+				{
+					names.add(itemName(o.itemId) + (o.widget == null ? " (on you)" : ""));
+					if (slot.equals("ammo"))
+					{
+						addAmmo.accept(ammoRow, o);
+					}
+					else if (o.widget != null)
+					{
+						shown.add(o.widget.getIndex());
+						row.put(SLOT_COLUMNS.indexOf(slot), new SetupCell(o.widget, -1, null));
+					}
+					continue;
+				}
+				if (slot.equals("shield") && targetResult.twoHanded || slot.equals("ammo"))
+				{
+					continue;
+				}
+				Owned current = targetSlots.get(slot);
+				List<String> wanted = target.slots.getOrDefault(slot, List.of());
+				boolean best = current != null && !wanted.isEmpty() && Setups.nameMatches(wanted.get(0), itemName(current.itemId));
+				if (!best)
+				{
+					SetupCell ghost = ghost(target, slot, ownedNames, current == null
+						? "you own nothing for this slot" : "your " + itemName(current.itemId) + " is shared with the main setup");
+					if (ghost != null)
+					{
+						row.put(SLOT_COLUMNS.indexOf(slot), ghost);
+						names.add("(" + slot + ": nothing better owned)");
+					}
+				}
+			}
+			grid.add(row);
+			switchNotes.add(target.name + " switch: " + (names.isEmpty() ? "nothing to swap" : String.join(", ", names)));
+		}
+		if (!ammoRow.isEmpty())
+		{
+			grid.add(ammoRow);
+		}
+		if (!specRow.isEmpty())
+		{
+			grid.add(specRow);
+		}
+		setupGrid = grid;
+
+		for (String slot : result.missing)
+		{
+			notes.add(Character.toUpperCase(slot.charAt(0)) + slot.substring(1) + ": nothing suitable owned (faded in the bank)");
 		}
 		if (!switchNotes.isEmpty())
 		{
-			notes.add("Bank: main setup, then each switch on its own row.");
+			notes.add("Rows: main setup, each switch, then ammo and specs. Faded items: not owned, hover for options.");
 		}
 		notes.addAll(switchNotes);
 		if (notes.isEmpty())
@@ -1678,7 +1785,132 @@ public class BankImprovementsPlugin extends Plugin
 			notes.add("Every slot is from the guide's list.");
 		}
 		filterWindow.setNotes(notes);
-		return rank;
+		return shown;
+	}
+
+	/**
+	 * A ghost of the best listed item for a slot, with every listed item (best first) in its
+	 * tooltip, marking the ones owned. Null until the item's id is known (see itemIdFor).
+	 */
+	private SetupCell ghost(Setups.Setup setup, String slot, List<String> ownedNames, String why)
+	{
+		List<String> wanted = setup.slots.getOrDefault(slot, List.of());
+		if (wanted.isEmpty())
+		{
+			return null;
+		}
+		Integer id = itemIdFor(wanted.get(0));
+		if (id == null)
+		{
+			return null;
+		}
+		StringBuilder tip = new StringBuilder("<col=ff9040>" + setup.name + " " + slot + "</col>: " + why + "</br>Best first:");
+		for (String name : wanted)
+		{
+			boolean have = ownedNames.stream().anyMatch(n -> Setups.nameMatches(name, n));
+			tip.append("</br>").append(have ? "<col=00ff00>" + name + " (you have)</col>" : name);
+		}
+		return new SetupCell(null, id, tip.toString());
+	}
+
+	// Item ids by lower-case name, for ghosts. Built from the game's own item data a few
+	// thousand items per tick, so it never stalls the client; no lookups outside the game.
+	private final Map<String, Integer> itemIds = new HashMap<>();
+	private int itemScanNext;
+	private boolean itemScanDone;
+	private boolean itemScanWanted;
+	private static final int ITEM_SCAN_PER_TICK = 3000;
+
+	private Integer itemIdFor(String name)
+	{
+		Integer id = itemIds.get(name.toLowerCase(java.util.Locale.ROOT));
+		if (id == null && !itemScanDone)
+		{
+			itemScanWanted = true;
+		}
+		return id;
+	}
+
+	@Subscribe
+	public void onClientTick(ClientTick event)
+	{
+		if (!itemScanWanted || itemScanDone)
+		{
+			return;
+		}
+		int end = Math.min(client.getItemCount(), itemScanNext + ITEM_SCAN_PER_TICK);
+		for (int id = itemScanNext; id < end; id++)
+		{
+			ItemComposition item = client.getItemDefinition(id);
+			// The real item, not its noted or placeholder copy.
+			if (item == null || item.getNote() != -1 || item.getPlaceholderTemplateId() != -1 || item.getName() == null)
+			{
+				continue;
+			}
+			itemIds.putIfAbsent(item.getName().toLowerCase(java.util.Locale.ROOT), id);
+		}
+		itemScanNext = end;
+		if (end >= client.getItemCount())
+		{
+			itemScanDone = true;
+			if (filterWindow.activeSetup() != null)
+			{
+				bankSearch.layoutBank();
+			}
+		}
+	}
+
+	// Ghost widgets: faded copies of items the player doesn't own, shown in a setup's grid.
+	private final List<Widget> ghostWidgets = new ArrayList<>();
+	private final Map<Widget, String> ghostTips = new HashMap<>();
+	private static final int GHOST_OPACITY = 170;
+
+	private boolean isOurs(Widget w)
+	{
+		return blankRefs.containsKey(w) || ghostTips.containsKey(w) || ghostWidgets.contains(w);
+	}
+
+	private void placeGhost(Widget items, int index, SetupCell cell, int x, int y)
+	{
+		Widget ghost = index < ghostWidgets.size() ? ghostWidgets.get(index) : null;
+		if (ghost == null || items.getChild(ghost.getIndex()) != ghost)
+		{
+			ghostTips.remove(ghost);
+			ghost = items.createChild(WidgetType.GRAPHIC);
+			if (index < ghostWidgets.size())
+			{
+				ghostWidgets.set(index, ghost);
+			}
+			else
+			{
+				ghostWidgets.add(ghost);
+			}
+		}
+		ghostTips.put(ghost, cell.tooltip);
+		ghost.setItemId(cell.ghostItemId);
+		ghost.setItemQuantity(1);
+		ghost.setItemQuantityMode(ItemQuantityMode.NEVER);
+		ghost.setOpacity(GHOST_OPACITY);
+		ghost.setOriginalX(x);
+		ghost.setOriginalY(y);
+		ghost.setOriginalWidth(36);
+		ghost.setOriginalHeight(32);
+		ghost.setHidden(false);
+		ghost.revalidate();
+	}
+
+	private void showGhostTooltip()
+	{
+		net.runelite.api.Point mouse = client.getMouseCanvasPosition();
+		for (Map.Entry<Widget, String> ghost : ghostTips.entrySet())
+		{
+			Widget w = ghost.getKey();
+			if (!w.isHidden() && w.getBounds() != null && w.getBounds().contains(mouse.getX(), mouse.getY()))
+			{
+				tooltipManager.add(new Tooltip(ghost.getValue()));
+				return;
+			}
+		}
 	}
 
 	/** What the filter window needs to know about a bank item. */

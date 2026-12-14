@@ -133,7 +133,16 @@ Launcher first).
      item a fixed inventory spot. Slots: the first N in swap order that any switch needs; a
      switch with the same item as the main setup there skips it. Every bank row is in
      equipment order (head, cape, neck, ammo, weapon, body, shield, legs, hands, feet, ring),
-     spec weapons last. The bank shows the main setup, then
+     spec weapons last.
+   - Setup grid (Dan): every slot has a fixed column (head, cape, neck, weapon, body,
+     shield, legs, hands, feet, ring) so switch rows line up under the main row; ammo and
+     spec weapons get rows of their own so they never push gear along. Packed left to
+     right if the bank has fewer than 10 columns.
+   - Ghosts (Dan): a slot with nothing (main row) or nothing better than the shared item
+     (switch rows, e.g. the ranged neck when the fury is shared) shows a faded copy of the
+     list's best item; hovering lists every item for that slot best first, owned ones in
+     green. Item ids are found by name from the game's own item data, scanned a few
+     thousand per client tick the first time (no outside lookups). The bank shows the main setup, then
      each switch on its own row. (A first version ranked by stat gain; Dan found it
      confusing, so the order is now the usual one.) A tab in the
    filter window: search a monster, or pick a raid/boss, and see the best gear you own for
