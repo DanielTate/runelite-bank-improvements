@@ -129,6 +129,10 @@ class FilterWindow extends Overlay implements MouseListener
 	private static final int PANEL_WIDTH = 5 * BUTTON_WIDTH + 4 * BUTTON_GAP;
 
 	private static final int TITLE_HEIGHT = 24;
+	private static final int TAB_WIDTH = 70;
+	private static final int TAB_HEIGHT = 20;
+	// Space between the tab buttons and the tab's content.
+	private static final int TAB_SPACE = TAB_HEIGHT + 8;
 	private static final int PADDING = 10;
 	private static final String TITLE = "Bank filters";
 
@@ -154,8 +158,27 @@ class FilterWindow extends Overlay implements MouseListener
 	private final Map<Integer, BufferedImage> sprites = new HashMap<>();
 
 	private final BankFilter filter = new BankFilter();
-	private final List<Control> controls = new ArrayList<>();
-	private final List<Label> labels = new ArrayList<>();
+	enum Tab
+	{
+		FILTERS("Filters"), SETUPS("Setups");
+
+		final String label;
+
+		Tab(String label)
+		{
+			this.label = label;
+		}
+	}
+
+	private Tab tab = Tab.FILTERS;
+	private final Map<Tab, List<Control>> tabControls = new HashMap<>();
+	private final Map<Tab, List<Label>> tabLabels = new HashMap<>();
+	private List<Control> controls;
+	private List<Label> labels;
+	private final List<Control> tabButtons = new ArrayList<>();
+	private Setups.Setup selectedSetup;
+	private int notesTop;
+	private volatile List<String> notes = new ArrayList<>();
 	private int contentWidth;
 	private int contentHeight;
 
@@ -175,7 +198,74 @@ class FilterWindow extends Overlay implements MouseListener
 		setPosition(OverlayPosition.DYNAMIC);
 		setLayer(OverlayLayer.ABOVE_WIDGETS);
 		setMovable(false);
+		useTab(Tab.SETUPS);
+		useTab(Tab.FILTERS);
 		buildControls();
+		int x = 0;
+		for (Tab t : Tab.values())
+		{
+			tabButtons.add(new Control(new Rectangle(x, 0, TAB_WIDTH, TAB_HEIGHT), () -> t.label, -1, () -> tab == t,
+				() -> tab = t, () -> t == Tab.FILTERS ? "Filter and sort by slot and stats" : "Best gear you own for a raid or boss"));
+			x += TAB_WIDTH + BUTTON_GAP;
+		}
+	}
+
+	private void useTab(Tab t)
+	{
+		controls = tabControls.computeIfAbsent(t, k -> new ArrayList<>());
+		labels = tabLabels.computeIfAbsent(t, k -> new ArrayList<>());
+	}
+
+	/** Builds the Setups tab from the bundled setups, grouped by raid or boss. */
+	void setSetups(List<Setups.Setup> setups)
+	{
+		useTab(Tab.SETUPS);
+		controls.clear();
+		labels.clear();
+		int y = 0;
+		int column = 0;
+		String group = null;
+		for (Setups.Setup setup : setups)
+		{
+			if (!setup.group.equals(group))
+			{
+				if (group != null)
+				{
+					y += BUTTON_HEIGHT + BUTTON_GAP + 2;
+				}
+				group = setup.group;
+				labels.add(new Label(group, 0, y));
+				y += LABEL_HEIGHT;
+				column = 0;
+			}
+			else if (column == 3)
+			{
+				column = 0;
+				y += BUTTON_HEIGHT + BUTTON_GAP;
+			}
+			controls.add(new Control(new Rectangle(column * (WIDE_BUTTON_WIDTH + BUTTON_GAP), y, WIDE_BUTTON_WIDTH, BUTTON_HEIGHT),
+				() -> setup.name, -1, () -> selectedSetup == setup,
+				() -> selectedSetup = selectedSetup == setup ? null : setup,
+				() -> selectedSetup == setup ? "Stop showing this setup" : "Show the best gear you own for " + setup.title()));
+			column++;
+		}
+		y += BUTTON_HEIGHT + BUTTON_GAP + 6;
+		notesTop = y;
+		// Room for a note per slot.
+		contentHeight = Math.max(contentHeight, notesTop + Setups.SLOT_ORDER.size() * 14);
+		useTab(tab);
+	}
+
+	/** The setup to show, or null when the Setups tab isn't in use. */
+	Setups.Setup activeSetup()
+	{
+		return open && tab == Tab.SETUPS ? selectedSetup : null;
+	}
+
+	/** Lines shown under the setup buttons: slots the bank has nothing for. */
+	void setNotes(List<String> notes)
+	{
+		this.notes = notes;
 	}
 
 	private void buildControls()
@@ -283,9 +373,10 @@ class FilterWindow extends Overlay implements MouseListener
 	{
 		this.open = open;
 		dragOffset = null;
-		if (!open && filter.active())
+		if (!open)
 		{
 			filter.clear();
+			selectedSetup = null;
 		}
 		onChange.run();
 	}
@@ -339,14 +430,37 @@ class FilterWindow extends Overlay implements MouseListener
 			g.drawImage(closeImage, close.x, close.y, null);
 		}
 
-		Point origin = contentOrigin(bounds);
+		Point tabsOrigin = contentOrigin(bounds);
 		g.setFont(FontManager.getRunescapeSmallFont());
+		Control hoveredTab = null;
+		for (Control control : tabButtons)
+		{
+			Rectangle r = new Rectangle(control.area);
+			r.translate(tabsOrigin.x, tabsOrigin.y);
+			boolean over = mouse != null && r.contains(mouse);
+			hoveredTab = over ? control : hoveredTab;
+			drawButton(g, r, control, over);
+		}
+		g.setColor(DIVIDER);
+		g.drawLine(tabsOrigin.x, tabsOrigin.y + TAB_HEIGHT + 3, tabsOrigin.x + contentWidth, tabsOrigin.y + TAB_HEIGHT + 3);
+
+		Point origin = new Point(tabsOrigin.x, tabsOrigin.y + TAB_SPACE);
+		if (tab == Tab.SETUPS)
+		{
+			int y = origin.y + notesTop + 11;
+			List<String> lines = selectedSetup == null ? List.of("Pick a setup to see the best gear you own for it.") : notes;
+			for (String line : lines)
+			{
+				shadowText(g, line, origin.x, y, Color.WHITE);
+				y += 14;
+			}
+		}
 		for (Label label : labels)
 		{
 			shadowText(g, label.text, origin.x + label.x, origin.y + label.y + 11, ORANGE);
 		}
 
-		Control hovered = null;
+		Control hovered = hoveredTab;
 		for (Control control : controls)
 		{
 			Rectangle r = new Rectangle(control.area);
@@ -502,7 +616,7 @@ class FilterWindow extends Overlay implements MouseListener
 	private Rectangle bounds()
 	{
 		int width = contentWidth + PADDING * 2 + borderX() * 2;
-		int height = TITLE_HEIGHT + contentHeight + PADDING * 2 + borderY() * 2;
+		int height = TITLE_HEIGHT + TAB_SPACE + contentHeight + PADDING * 2 + borderY() * 2;
 		if (position == null)
 		{
 			// First time: to the left of the middle of the game view, beside the bank.
@@ -557,7 +671,20 @@ class FilterWindow extends Overlay implements MouseListener
 			setOpen(false);
 			return e;
 		}
-		Point origin = contentOrigin(b);
+		Point tabsOrigin = contentOrigin(b);
+		for (Control control : tabButtons)
+		{
+			Rectangle r = new Rectangle(control.area);
+			r.translate(tabsOrigin.x, tabsOrigin.y);
+			if (r.contains(p))
+			{
+				control.click.run();
+				useTab(tab);
+				onChange.run();
+				return e;
+			}
+		}
+		Point origin = new Point(tabsOrigin.x, tabsOrigin.y + TAB_SPACE);
 		for (Control control : controls)
 		{
 			Rectangle r = new Rectangle(control.area);

@@ -108,7 +108,12 @@ Launcher first).
    - Not available without outside data: wear requirements and item categories (food,
      potions, teleports), apart from guessing from item names.
 
-6. **Monster / raid best in slot** (Dan, 2026-12-14). *Idea, not built.* A tab in the
+6. **Monster / raid best in slot** (Dan, 2026-12-14). *Setups tab built with CoX melee,
+   ranged and magic (setups.json, from the wiki's CoX strategy page); monster search not
+   built.* Matching is by item name, ignoring case and bracketed variants; placeholders don't
+   count; a 2-handed pick means no shield; listed spec weapons you own are shown after the
+   gear; slots the bank has nothing for are listed in the window, noting gear worn or in the
+   inventory. A tab in the
    filter window: search a monster, or pick a raid/boss, and see the best gear you own for
    it. No wiki lookups inside the plugin (Dan): the wiki is only for research, and its data
    is bundled with the plugin as files.

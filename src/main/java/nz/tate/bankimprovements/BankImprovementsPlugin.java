@@ -231,6 +231,9 @@ public class BankImprovementsPlugin extends Plugin
 	@Inject
 	private StatOverlay statOverlay;
 
+	@Inject
+	private com.google.gson.Gson gson;
+
 	@Provides
 	BankImprovementsConfig provideConfig(ConfigManager configManager)
 	{
@@ -247,6 +250,7 @@ public class BankImprovementsPlugin extends Plugin
 			placeFilterButton();
 			bankSearch.layoutBank();
 		}));
+		filterWindow.setSetups(Setups.load(gson).setups);
 		overlayManager.add(filterWindow);
 		overlayManager.add(statOverlay);
 		// First in line, so no other mouse listener can take the window's drags.
@@ -540,10 +544,13 @@ public class BankImprovementsPlugin extends Plugin
 
 		String search = activeSearch();
 		BankFilter filter = filterWindow.filter();
-		boolean filterOn = filter.active();
-		boolean filtering = search != null || filterOn;
+		Setups.Setup setup = filterWindow.activeSetup();
+		boolean filterOn = setup == null && filter.active();
+		boolean filtering = search != null || filterOn || setup != null;
 		Map<Integer, BankFilter.Info> infos = new HashMap<>();
 		java.util.function.Function<Widget, BankFilter.Info> info = w -> infos.computeIfAbsent(w.getIndex(), i -> filterInfo(w));
+		// A setup shows only its picks, in equipment order: index -> place in that order.
+		Map<Integer, Integer> setupRank = setup == null ? null : pickSetup(setup, children, info);
 
 		// Search and filter results are one list, so tab headers, separator lines and empty-slot
 		// fillers are hidden then and shown again afterwards. Items the filter hid are just
@@ -579,7 +586,9 @@ public class BankImprovementsPlugin extends Plugin
 				boolean ours = memory != null && child.getOriginalX() == memory[2] && child.getOriginalY() == memory[3];
 				bankTop = Math.min(bankTop, ours ? memory[1] : child.getOriginalY());
 			}
-			if (filtering && (!isItem(child) || filterOn && !filter.matches(info.apply(child))))
+			if (filtering && (!isItem(child)
+				|| setupRank != null && !setupRank.containsKey(child.getIndex())
+				|| filterOn && !filter.matches(info.apply(child))))
 			{
 				child.setHidden(true);
 				hiddenForSearch.add(child);
@@ -613,7 +622,11 @@ public class BankImprovementsPlugin extends Plugin
 			// Searching: best matches first, bank order between equal matches.
 			order = Comparator.comparingInt((Widget w) -> searchRank(search, w)).thenComparing(bankOrder);
 		}
-		if (filter.hasStats())
+		if (setupRank != null)
+		{
+			order = Comparator.comparingInt((Widget w) -> setupRank.getOrDefault(w.getIndex(), Integer.MAX_VALUE));
+		}
+		else if (filter.hasStats())
 		{
 			// Picked stats come before everything else: best weighted total first.
 			Comparator<BankFilter.Info> byStat = filter.order();
@@ -1482,6 +1495,69 @@ public class BankImprovementsPlugin extends Plugin
 		return score == FuzzyMatcher.NO_MATCH ? Integer.MAX_VALUE : score;
 	}
 
+	/**
+	 * Picks the setup's best owned item per slot from the bank, and tells the window which
+	 * slots the bank has nothing for (noting any worn or carried item from the list).
+	 */
+	private Map<Integer, Integer> pickSetup(Setups.Setup setup, Widget[] children, java.util.function.Function<Widget, BankFilter.Info> info)
+	{
+		List<Widget> owned = new ArrayList<>();
+		for (Widget child : children)
+		{
+			// Placeholders don't count: the item isn't there.
+			if (child != null && !child.isSelfHidden() && isItem(child) && child.getItemQuantity() > 0)
+			{
+				owned.add(child);
+			}
+		}
+		Setups.Result<Widget> result = Setups.pick(setup, owned, w -> itemName(w.getItemId()), w -> info.apply(w).twoHanded);
+		Map<Integer, Integer> rank = new HashMap<>();
+		for (Map.Entry<String, Widget> pick : result.picks)
+		{
+			rank.putIfAbsent(pick.getValue().getIndex(), rank.size());
+		}
+
+		List<String> carried = new ArrayList<>();
+		for (int container : new int[]{InventoryID.WORN, InventoryID.INV})
+		{
+			ItemContainer items = client.getItemContainer(container);
+			for (Item item : items == null ? new Item[0] : items.getItems())
+			{
+				if (item.getId() > 0)
+				{
+					carried.add(itemName(item.getId()));
+				}
+			}
+		}
+		List<String> notes = new ArrayList<>();
+		for (String slot : result.missing)
+		{
+			String label = Character.toUpperCase(slot.charAt(0)) + slot.substring(1);
+			String found = null;
+			for (String listed : setup.slots.get(slot))
+			{
+				for (String name : carried)
+				{
+					if (found == null && Setups.nameMatches(listed, name))
+					{
+						found = name;
+					}
+				}
+			}
+			notes.add(found != null ? label + ": " + found + " (on you)" : label + ": nothing from the list");
+		}
+		if (notes.isEmpty())
+		{
+			notes.add("Every slot found in your bank.");
+		}
+		else
+		{
+			notes.add(0, "Not in your bank:");
+		}
+		filterWindow.setNotes(notes);
+		return rank;
+	}
+
 	/** What the filter window needs to know about a bank item. */
 	private BankFilter.Info filterInfo(Widget w)
 	{
@@ -1527,7 +1603,7 @@ public class BankImprovementsPlugin extends Plugin
 	String statLabel(Widget item)
 	{
 		BankFilter filter = filterWindow.filter();
-		if (!filter.hasStats() || item == null || item.getParentId() != InterfaceID.Bankmain.ITEMS || !isItem(item))
+		if (filterWindow.activeSetup() != null || !filter.hasStats() || item == null || item.getParentId() != InterfaceID.Bankmain.ITEMS || !isItem(item))
 		{
 			return null;
 		}
