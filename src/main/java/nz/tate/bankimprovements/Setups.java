@@ -225,11 +225,24 @@ final class Setups
 	/**
 	 * The items to swap in, at most {@code ways} of them, to go from the base setup to the
 	 * switch setup, in {@link #SWITCH_ORDER}. Slots holding the same item in both (shared void
-	 * pieces, say) are skipped, so they don't use up the switch. A set worn in both whose
+	 * pieces, say) are skipped, so they don't use up the switch, and so are slots the base
+	 * leaves empty (see {@link Switch#keepWorn}). A set worn in both whose
 	 * pieces differ (the void helm) comes right after the weapon: the set's bonus needs it.
 	 */
-	static <T> List<Map.Entry<String, T>> switchItems(Result<T> base, Result<T> target, Setup targetSetup, int ways)
+	static final class Switch<T>
 	{
+		/** The items to swap in, in order. */
+		final List<Map.Entry<String, T>> swaps = new ArrayList<>();
+		/**
+		 * Switch items for slots the base setup leaves empty (ranged ammo under melee gear):
+		 * they can be worn the whole time, so they're part of the base, not the switch.
+		 */
+		final List<Map.Entry<String, T>> keepWorn = new ArrayList<>();
+	}
+
+	static <T> Switch<T> switchItems(Result<T> base, Result<T> target, Setup targetSetup, int ways)
+	{
+		Switch<T> plan = new Switch<>();
 		Map<String, T> from = bySlot(base);
 		Map<String, T> to = bySlot(target);
 		java.util.Set<String> setSlots = new java.util.HashSet<>();
@@ -260,16 +273,26 @@ final class Setups
 				order.add(slot);
 			}
 		}
-		List<Map.Entry<String, T>> items = new ArrayList<>();
 		for (String slot : order)
 		{
 			T item = to.get(slot);
-			if (item != null && item != from.get(slot) && items.size() < ways)
+			if (item == null || item == from.get(slot))
 			{
-				items.add(Map.entry(slot, item));
+				continue;
+			}
+			// An empty base slot can hold the switch's item all along, except a shield under a
+			// 2-handed weapon.
+			boolean blocked = slot.equals("shield") && base.twoHanded;
+			if (!from.containsKey(slot) && !blocked)
+			{
+				plan.keepWorn.add(Map.entry(slot, item));
+			}
+			else if (plan.swaps.size() < ways)
+			{
+				plan.swaps.add(Map.entry(slot, item));
 			}
 		}
-		return items;
+		return plan;
 	}
 
 	private static BankFilter goal(Setup setup)

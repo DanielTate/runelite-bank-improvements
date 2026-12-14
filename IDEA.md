@@ -125,7 +125,9 @@ Launcher first).
      one or more other setups of the same raid, and N (1-8, cycle button, default 3). Items
      are taken in a fixed order: weapon, ammo (ranged), shield, body, legs, helm, cape, neck,
      hands, feet, ring; a set worn in both whose pieces differ (void helm) comes right after
-     the weapon. Same item in both setups = not a switch. The bank shows the main setup, then
+     the weapon. Same item in both setups = not a switch. A slot the main setup leaves
+     empty (ranged ammo under melee) isn't a switch either: that item is kept worn and shown
+     with the main setup (Dan) - except a shield under a 2-handed main weapon. The bank shows the main setup, then
      each switch on its own row. (A first version ranked by stat gain; Dan found it
      confusing, so the order is now the usual one.) A tab in the
    filter window: search a monster, or pick a raid/boss, and see the best gear you own for

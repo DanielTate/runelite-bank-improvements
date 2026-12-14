@@ -1571,6 +1571,8 @@ public class BankImprovementsPlugin extends Plugin
 		List<String> notes = new ArrayList<>();
 		setupRowOf.clear();
 		List<String> setupRows = new ArrayList<>();
+		// Switch items for slots the main setup leaves empty: worn all along, shown with it.
+		Map<String, Owned> keepWorn = new java.util.LinkedHashMap<>();
 		// Switches: after the main setup, each switch's items in the order they matter.
 		java.util.function.Function<Owned, BankFilter.Info> ownedInfo = o -> o.widget != null ? info.apply(o.widget) : itemInfo(o.itemId, 1);
 		List<String> switchNotes = new ArrayList<>();
@@ -1578,7 +1580,12 @@ public class BankImprovementsPlugin extends Plugin
 		for (Setups.Setup target : filterWindow.activeSwitches())
 		{
 			Setups.Result<Owned> targetResult = Setups.pick(target, owned, o -> itemName(o.itemId), ownedInfo);
-			List<Map.Entry<String, Owned>> items = Setups.switchItems(result, targetResult, target, filterWindow.ways());
+			Setups.Switch<Owned> plan = Setups.switchItems(result, targetResult, target, filterWindow.ways());
+			List<Map.Entry<String, Owned>> items = plan.swaps;
+			for (Map.Entry<String, Owned> kept : plan.keepWorn)
+			{
+				keepWorn.putIfAbsent(kept.getKey(), kept.getValue());
+			}
 			int row = setupRows.size() + 1;
 			List<String> names = new ArrayList<>();
 			for (Map.Entry<String, Owned> item : items)
@@ -1618,6 +1625,17 @@ public class BankImprovementsPlugin extends Plugin
 		for (String slot : result.missing)
 		{
 			notes.add(Character.toUpperCase(slot.charAt(0)) + slot.substring(1) + ": nothing suitable");
+		}
+		for (Map.Entry<String, Owned> kept : keepWorn.entrySet())
+		{
+			Owned o = kept.getValue();
+			if (o.widget != null)
+			{
+				rank.putIfAbsent(o.widget.getIndex(), rank.size());
+			}
+			String slot = kept.getKey();
+			notes.add(Character.toUpperCase(slot.charAt(0)) + slot.substring(1) + ": " + itemName(o.itemId)
+				+ " (keep it worn: the main setup leaves that slot empty)");
 		}
 		for (Owned o : switchOrder)
 		{

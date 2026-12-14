@@ -119,12 +119,29 @@ public class SetupsTest
 		List<String> items = Arrays.asList(bank);
 		Setups.Result<String> melee = Setups.pick(setup("Melee"), items, SetupsTest::name, SetupsTest::info);
 		Setups.Result<String> ranged = Setups.pick(setup("Ranged"), items, SetupsTest::name, SetupsTest::info);
-		java.util.function.IntFunction<List<String>> ways = n -> Setups.switchItems(melee, ranged, setup("Ranged"), n).stream()
+		java.util.function.IntFunction<List<String>> ways = n -> Setups.switchItems(melee, ranged, setup("Ranged"), n).swaps.stream()
 			.map(e -> name(e.getValue())).collect(Collectors.toList());
 		assertEquals(Arrays.asList("Rune crossbow"), ways.apply(1));
-		assertEquals(Arrays.asList("Rune crossbow", "Ruby bolts (e)", "Twisted buckler"), ways.apply(3));
-		// Barrows gloves are in both setups, so a full swap is 5 items, not 6.
-		assertEquals(Arrays.asList("Rune crossbow", "Ruby bolts (e)", "Twisted buckler", "Armadyl chestplate", "Necklace of anguish"), ways.apply(8));
+		// The bolts aren't a switch: melee leaves the ammo slot empty, so they stay worn.
+		assertEquals(Arrays.asList("Rune crossbow", "Twisted buckler", "Armadyl chestplate"), ways.apply(3));
+		assertEquals(Arrays.asList("Ruby bolts (e)"), Setups.switchItems(melee, ranged, setup("Ranged"), 3).keepWorn.stream()
+			.map(e -> name(e.getValue())).collect(Collectors.toList()));
+		// Barrows gloves are in both setups, so a full swap is 4 items.
+		assertEquals(Arrays.asList("Rune crossbow", "Twisted buckler", "Armadyl chestplate", "Necklace of anguish"), ways.apply(8));
+	}
+
+	@Test
+	public void voidHelmComesRightAfterTheWeapon()
+	{
+		String[] voidSet = {"Void melee helm|0|false|0|0", "Void ranger helm|0|false|0|0", "Elite void top|4|false|0|0",
+			"Elite void robe|7|false|0|0", "Void knight gloves|9|false|0|0", "Abyssal whip|3|false|82|0",
+			"Dragon defender|5|false|6|0", "Dragon hunter crossbow|3|false|0|0", "Twisted buckler|5|false|0|0",
+			"Ruby dragon bolts (e)|13|false|0|122"};
+		List<String> items = Arrays.asList(voidSet);
+		Setups.Result<String> melee = Setups.pick(setup("Melee"), items, SetupsTest::name, SetupsTest::info);
+		Setups.Result<String> ranged = Setups.pick(setup("Ranged"), items, SetupsTest::name, SetupsTest::info);
+		assertEquals(Arrays.asList("Dragon hunter crossbow", "Void ranger helm", "Twisted buckler"),
+			Setups.switchItems(melee, ranged, setup("Ranged"), 3).swaps.stream().map(e -> name(e.getValue())).collect(Collectors.toList()));
 	}
 
 	@Test
