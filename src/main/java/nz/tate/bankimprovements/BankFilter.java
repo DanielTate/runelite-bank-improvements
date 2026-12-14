@@ -175,7 +175,9 @@ final class BankFilter
 		{
 			return false;
 		}
-		if (hasStats() && !statsApply(info))
+		// Best per slot fills every slot: gear without the picked stats still counts (it may be
+		// the best there is for that slot), unless it would make the total worse than nothing.
+		if (hasStats() && !(statsApply(info) || bestPerSlot && info.equipable && score(info) >= 0))
 		{
 			return false;
 		}
@@ -203,7 +205,17 @@ final class BankFilter
 		{
 			return (a, b) -> 0;
 		}
-		return Comparator.comparingDouble(this::score).reversed();
+		// Equal totals: the item with more bonuses overall, so a slot nothing scores in still
+		// gets its most useful item (usually the best defence).
+		return Comparator.comparingDouble(this::score).thenComparingDouble(BankFilter::allRound).reversed();
+	}
+
+	/** Every bonus added together: the tiebreaker between items with the same weighted total. */
+	static double allRound(Info i)
+	{
+		return i.stabAttack + i.slashAttack + i.crushAttack + i.magicAttack + i.rangedAttack
+			+ i.stabDefence + i.slashDefence + i.crushDefence + i.magicDefence + i.rangedDefence
+			+ i.strength + i.rangedStrength + i.magicDamage + i.prayer;
 	}
 
 	boolean hasStats()

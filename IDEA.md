@@ -99,6 +99,9 @@ Launcher first).
      number is the stat's value with one stat picked, else the total. So a fury can beat an
      amulet of strength once defences count too.
    - F2P only (Dan): hides members items (ItemComposition.isMembers).
+   - Best per slot fills every slot (Dan: no legs suggested for crush + str): gear without
+     the picked stats still competes if its total isn't negative; equal totals fall back to
+     all bonuses added together, so the best defensive piece wins.
    - Other filters that RuneLite data supports: weight (negative-weight gear), tradeable /
      untradeable, GE or HA value above an amount, two-handed / one-handed, attack speed,
      hide placeholders, stackable.

@@ -110,6 +110,27 @@ public class BankFilterTest
 	}
 
 	@Test
+	public void bestPerSlotFillsSlotsWithoutThePickedStats()
+	{
+		BankFilter f = new BankFilter();
+		f.cycle(BankFilter.Stat.STRENGTH);
+		BankFilter.Info dragonLegs = gear(7, 0);
+		dragonLegs.slashDefence = 60;
+		BankFilter.Info runeLegs = gear(7, 0);
+		runeLegs.slashDefence = 50;
+		assertFalse("without best per slot, no strength means not shown", f.matches(dragonLegs));
+		f.bestPerSlot = true;
+		assertTrue(f.matches(dragonLegs));
+		List<BankFilter.Info> list = new ArrayList<>(Arrays.asList(runeLegs, dragonLegs));
+		list.sort(f.order());
+		assertEquals(Arrays.asList(dragonLegs), f.keepBest(list, i -> i));
+
+		BankFilter.Info robe = gear(7, 0);
+		robe.strength = -5;
+		assertFalse("worse than wearing nothing", f.matches(robe));
+	}
+
+	@Test
 	public void lighterFirstForWeight()
 	{
 		BankFilter f = new BankFilter();
