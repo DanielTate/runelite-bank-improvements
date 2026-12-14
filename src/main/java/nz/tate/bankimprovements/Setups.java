@@ -217,16 +217,21 @@ final class Setups
 	}
 
 	/**
-	 * The items to swap in, at most {@code ways} of them, to go from the base setup to the
-	 * switch setup. The weapon comes first (it's what changes the style), then pieces of a set
-	 * both use that differ (a void helm: the set's bonus needs it, whatever its stats), then
-	 * the slots that gain most for the switch's stat goal.
+	 * The order players swap gear in: a 1-way switch is the weapon, 2-way adds the shield, and
+	 * so on towards a full swap. Ranged ammo goes with the weapon, which can't fire without it.
 	 */
-	static <T> List<Map.Entry<String, T>> switchItems(Result<T> base, Result<T> target, Setup targetSetup, int ways, Function<T, BankFilter.Info> info)
+	static final List<String> SWITCH_ORDER = List.of("weapon", "ammo", "shield", "body", "legs", "head", "cape", "neck", "hands", "feet", "ring");
+
+	/**
+	 * The items to swap in, at most {@code ways} of them, to go from the base setup to the
+	 * switch setup, in {@link #SWITCH_ORDER}. Slots holding the same item in both (shared void
+	 * pieces, say) are skipped, so they don't use up the switch. A set worn in both whose
+	 * pieces differ (the void helm) comes right after the weapon: the set's bonus needs it.
+	 */
+	static <T> List<Map.Entry<String, T>> switchItems(Result<T> base, Result<T> target, Setup targetSetup, int ways)
 	{
 		Map<String, T> from = bySlot(base);
 		Map<String, T> to = bySlot(target);
-		BankFilter goal = goal(targetSetup);
 		java.util.Set<String> setSlots = new java.util.HashSet<>();
 		if (target.setUsed != null && target.setUsed.equals(base.setUsed))
 		{
@@ -238,27 +243,33 @@ final class Setups
 				}
 			}
 		}
-		List<Map.Entry<String, T>> candidates = new ArrayList<>();
-		for (Map.Entry<String, T> slot : to.entrySet())
+		List<String> order = new ArrayList<>();
+		order.add("weapon");
+		order.add("ammo");
+		for (String slot : SWITCH_ORDER)
 		{
-			if (slot.getValue() != from.get(slot.getKey()))
+			if (setSlots.contains(slot) && !order.contains(slot))
 			{
-				candidates.add(slot);
+				order.add(slot);
 			}
 		}
-		java.util.function.ToDoubleFunction<Map.Entry<String, T>> gain = e ->
+		for (String slot : SWITCH_ORDER)
 		{
-			if (goal == null)
+			if (!order.contains(slot))
 			{
-				return 0;
+				order.add(slot);
 			}
-			T old = from.get(e.getKey());
-			return goal.score(info.apply(e.getValue())) - (old == null ? 0 : goal.score(info.apply(old)));
-		};
-		java.util.function.ToIntFunction<Map.Entry<String, T>> must = e ->
-			e.getKey().equals("weapon") ? 0 : setSlots.contains(e.getKey()) ? 1 : 2;
-		candidates.sort(java.util.Comparator.comparingInt(must).thenComparing(java.util.Comparator.comparingDouble(gain).reversed()));
-		return candidates.subList(0, Math.min(ways, candidates.size()));
+		}
+		List<Map.Entry<String, T>> items = new ArrayList<>();
+		for (String slot : order)
+		{
+			T item = to.get(slot);
+			if (item != null && item != from.get(slot) && items.size() < ways)
+			{
+				items.add(Map.entry(slot, item));
+			}
+		}
+		return items;
 	}
 
 	private static BankFilter goal(Setup setup)

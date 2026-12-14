@@ -733,6 +733,32 @@ public class BankImprovementsPlugin extends Plugin
 			int sectionIndex = sections.size();
 			sections.add(section);
 
+			if (setupRank != null)
+			{
+				// A setup: the main gear, then each switch starting on a new row.
+				int row = 0;
+				int column = 0;
+				int group = -1;
+				for (Widget w : run)
+				{
+					int g = setupRowOf.getOrDefault(w.getIndex(), 0);
+					if (group != -1 && (g != group || column == columns))
+					{
+						row++;
+						column = 0;
+					}
+					group = g;
+					int x = firstX + column * COLUMN_WIDTH;
+					int y = top + row * ROW_HEIGHT;
+					w.setOriginalX(x);
+					w.setOriginalY(y);
+					w.revalidate();
+					newEnd = Math.max(newEnd, y + w.getOriginalHeight());
+					column++;
+				}
+				continue;
+			}
+
 			int itemIndex = 0;
 			int lastRow = 0;
 			int lastItemRow = 0;
@@ -1495,6 +1521,10 @@ public class BankImprovementsPlugin extends Plugin
 		return score == FuzzyMatcher.NO_MATCH ? Integer.MAX_VALUE : score;
 	}
 
+	// While a setup is shown: which row group each bank item goes in (0 = the main setup, then
+	// one group per switch), so each starts on a new row.
+	private final Map<Integer, Integer> setupRowOf = new HashMap<>();
+
 	/** Something the player owns: a bank item widget, or an item worn or in the inventory. */
 	private static final class Owned
 	{
@@ -1539,6 +1569,8 @@ public class BankImprovementsPlugin extends Plugin
 
 		Map<Integer, Integer> rank = new HashMap<>();
 		List<String> notes = new ArrayList<>();
+		setupRowOf.clear();
+		List<String> setupRows = new ArrayList<>();
 		// Switches: after the main setup, each switch's items in the order they matter.
 		java.util.function.Function<Owned, BankFilter.Info> ownedInfo = o -> o.widget != null ? info.apply(o.widget) : itemInfo(o.itemId, 1);
 		List<String> switchNotes = new ArrayList<>();
@@ -1546,13 +1578,19 @@ public class BankImprovementsPlugin extends Plugin
 		for (Setups.Setup target : filterWindow.activeSwitches())
 		{
 			Setups.Result<Owned> targetResult = Setups.pick(target, owned, o -> itemName(o.itemId), ownedInfo);
-			List<Map.Entry<String, Owned>> items = Setups.switchItems(result, targetResult, target, filterWindow.ways(), ownedInfo);
+			List<Map.Entry<String, Owned>> items = Setups.switchItems(result, targetResult, target, filterWindow.ways());
+			int row = setupRows.size() + 1;
 			List<String> names = new ArrayList<>();
 			for (Map.Entry<String, Owned> item : items)
 			{
 				switchOrder.add(item.getValue());
+				if (item.getValue().widget != null)
+				{
+					setupRowOf.putIfAbsent(item.getValue().widget.getIndex(), row);
+				}
 				names.add(itemName(item.getValue().itemId) + (item.getValue().widget == null ? " (on you)" : ""));
 			}
+			setupRows.add(target.name);
 			switchNotes.add(target.name + " switch (" + items.size() + "): " + (names.isEmpty() ? "nothing to swap" : String.join(", ", names)));
 		}
 		if (result.setUsed != null)
@@ -1587,6 +1625,10 @@ public class BankImprovementsPlugin extends Plugin
 			{
 				rank.putIfAbsent(o.widget.getIndex(), rank.size());
 			}
+		}
+		if (!switchNotes.isEmpty())
+		{
+			notes.add("Bank: main setup, then each switch on its own row.");
 		}
 		notes.addAll(switchNotes);
 		if (notes.isEmpty())

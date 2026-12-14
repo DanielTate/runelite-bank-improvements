@@ -120,11 +120,14 @@ Launcher first).
    - Instead of "nothing from the list" (Dan): each setup has a stat goal ("aim": melee str
      x3 + attacks; ranged rstr x3 + ranged attack; magic dmg x3 + magic attack). A slot with
      nothing listed owned gets the best owned item for that goal, noted as a suggestion.
-   - Switches (Dan): an N-way switch = N items swapped in one go. Pick the main setup, then
-     "Switch to" one or more other setups of the same raid, and N (1-8, cycle button,
-     default 3). The bank shows the main gear, then each switch's items. Order: weapon first,
-     then differing pieces of a set both setups use (void helm), then slots by gain for the
-     switch's stat goal. Items the same in both setups are never switches. A tab in the
+   - Switches (Dan): an N-way switch = swapping N pieces of gear to another style (just the
+     weapon, weapon + shield, ... up to everything). Pick the main setup, then "Switch to"
+     one or more other setups of the same raid, and N (1-8, cycle button, default 3). Items
+     are taken in a fixed order: weapon, ammo (ranged), shield, body, legs, helm, cape, neck,
+     hands, feet, ring; a set worn in both whose pieces differ (void helm) comes right after
+     the weapon. Same item in both setups = not a switch. The bank shows the main setup, then
+     each switch on its own row. (A first version ranked by stat gain; Dan found it
+     confusing, so the order is now the usual one.) A tab in the
    filter window: search a monster, or pick a raid/boss, and see the best gear you own for
    it. No wiki lookups inside the plugin (Dan): the wiki is only for research, and its data
    is bundled with the plugin as files.
