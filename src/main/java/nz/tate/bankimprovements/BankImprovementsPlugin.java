@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.ToIntFunction;
 import javax.inject.Inject;
+import javax.swing.SwingUtilities;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.ChatMessageType;
 import net.runelite.api.Client;
@@ -23,12 +24,12 @@ import net.runelite.api.MenuEntry;
 import net.runelite.api.ScriptID;
 import net.runelite.api.events.BeforeRender;
 import net.runelite.api.events.ClientTick;
-import net.runelite.api.events.CommandExecuted;
 import net.runelite.api.events.MenuEntryAdded;
 import net.runelite.api.events.PostMenuSort;
 import net.runelite.api.events.WidgetLoaded;
 import net.runelite.api.events.ScriptCallbackEvent;
 import net.runelite.api.events.ScriptPostFired;
+import net.runelite.api.events.ScriptPreFired;
 import net.runelite.api.events.WidgetClosed;
 import net.runelite.api.events.WidgetDrag;
 import net.runelite.api.gameval.InterfaceID;
@@ -46,24 +47,40 @@ import net.runelite.client.config.ConfigManager;
 import net.runelite.client.game.ItemEquipmentStats;
 import net.runelite.client.game.ItemManager;
 import net.runelite.client.game.ItemStats;
+import net.runelite.client.game.ItemVariationMapping;
 import net.runelite.client.game.SpriteManager;
 import net.runelite.client.game.SpriteOverride;
+import net.runelite.client.input.KeyManager;
 import net.runelite.client.input.MouseManager;
+import net.runelite.client.ui.ClientToolbar;
+import net.runelite.client.ui.NavigationButton;
 import net.runelite.client.ui.overlay.OverlayManager;
+import net.runelite.client.util.ImageUtil;
 import net.runelite.client.ui.overlay.tooltip.Tooltip;
 import net.runelite.client.ui.overlay.tooltip.TooltipManager;
 import net.runelite.client.plugins.bank.BankSearch;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.ConfigChanged;
 import net.runelite.client.plugins.Plugin;
+import net.runelite.client.plugins.PluginDependency;
 import net.runelite.client.plugins.PluginDescriptor;
+import net.runelite.client.plugins.PluginManager;
+import net.runelite.client.plugins.banktags.BankTagsPlugin;
+import net.runelite.client.plugins.banktags.BankTagsService;
+import net.runelite.client.plugins.banktags.TagManager;
+import net.runelite.client.plugins.banktags.tabs.TabManager;
+import net.runelite.client.plugins.banktags.tabs.TagTab;
+import net.runelite.client.game.chatbox.ChatboxPanelManager;
+import net.runelite.client.util.Text;
 
 @Slf4j
 @PluginDescriptor(
 	name = "Bank Improvements",
-	description = "Quality of life improvements for the bank, starting with a wider bank window",
-	tags = {"bank", "wide", "columns"}
+	description = "A wider bank, filters by slot, stats and value, and the best gear you own for raids and bosses",
+	tags = {"bank", "wide", "filter", "gear", "setup", "value", "alch"}
 )
+// Only for its service, to see which tag tab is open. Bank Tags doesn't have to be turned on.
+@PluginDependency(BankTagsPlugin.class)
 public class BankImprovementsPlugin extends Plugin
 {
 	// The bank's fixed widths, read from the game cache (interface 12). Everything else in the
@@ -100,7 +117,6 @@ public class BankImprovementsPlugin extends Plugin
 	// stay together, so a layout applies to whichever tab holds its item. If that tab is
 	// deleted its items become untabbed, and the flag stops the layout following them there.
 	private static final String LAYOUTS_KEY = "blankLayouts";
-	private static final String[] OLD_KEYS = {"blanks", "blankSlots", "blankColumns", "blankColumnRules"};
 	private final Map<Integer, Set<Integer>> layouts = new HashMap<>();
 	private Map<Integer, Integer> layoutSlots = new HashMap<>();
 
@@ -187,6 +203,22 @@ public class BankImprovementsPlugin extends Plugin
 	private ConfigManager configManager;
 
 	@Inject
+	private ClientToolbar clientToolbar;
+
+	@Inject
+	private BankTagsService bankTags;
+
+	@Inject
+	private PluginManager pluginManager;
+
+	private static final String HUB_LAYOUTS_PLUGIN = "com.banktaglayouts.BankTagLayoutsPlugin";
+	// What the last layout found: a Bank Tags view this plugin stays out of, fully or in part.
+	private TagView tagView = TagView.NONE;
+
+	private BankImprovementsPanel panel;
+	private NavigationButton navigationButton;
+
+	@Inject
 	private BankSearch bankSearch;
 
 	@Inject
@@ -197,6 +229,24 @@ public class BankImprovementsPlugin extends Plugin
 
 	@Inject
 	private MouseManager mouseManager;
+
+	@Inject
+	private KeyManager keyManager;
+
+	// Bank Tags' own managers, to save what the filter or a setup shows as a tag tab.
+	@Inject
+	private TagManager tagManager;
+
+	@Inject
+	private TabManager tabManager;
+
+	@Inject
+	private ChatboxPanelManager chatboxPanelManager;
+
+	// The items a filter or setup shows, in the order shown: what "Save as tag tab" saves.
+	private List<Integer> shownItems = List.of();
+
+	private static final String PINS_KEY = "pinnedActivities";
 
 	@Inject
 	private SpriteManager spriteManager;
@@ -238,6 +288,9 @@ public class BankImprovementsPlugin extends Plugin
 	@Inject
 	private com.google.gson.Gson gson;
 
+	// Where else items can be kept, for the "Elsewhere" filter.
+	private Storage storage;
+
 	@Inject
 	private TooltipManager tooltipManager;
 
@@ -251,6 +304,14 @@ public class BankImprovementsPlugin extends Plugin
 	protected void startUp()
 	{
 		loadLayouts();
+		panel = injector.getInstance(BankImprovementsPanel.class);
+		navigationButton = NavigationButton.builder()
+			.tooltip("Bank Improvements")
+			.icon(ImageUtil.loadImageResource(BankImprovementsPlugin.class, "panel_icon.png"))
+			.priority(6)
+			.panel(panel)
+			.build();
+		clientToolbar.addNavigation(navigationButton);
 		spriteManager.addSpriteOverrides(Sprites.values());
 		filterWindow.setOnChange(() -> clientThread.invokeLater(() ->
 		{
@@ -258,6 +319,12 @@ public class BankImprovementsPlugin extends Plugin
 			bankSearch.layoutBank();
 		}));
 		filterWindow.setSetups(Setups.load(gson).setups);
+		storage = Storage.load(gson);
+		String pins = configManager.getConfiguration(BankImprovementsConfig.GROUP, PINS_KEY);
+		filterWindow.setPins(pins == null || pins.isEmpty() ? List.of() : List.of(pins.split("\\|")),
+			list -> configManager.setConfiguration(BankImprovementsConfig.GROUP, PINS_KEY, String.join("|", list)));
+		keyManager.registerKeyListener(filterWindow);
+		filterWindow.setOnSaveAsTag(() -> clientThread.invoke(this::askTagTabName));
 		overlayManager.add(filterWindow);
 		overlayManager.add(statOverlay);
 		// First in line, so no other mouse listener can take the window's drags.
@@ -269,11 +336,13 @@ public class BankImprovementsPlugin extends Plugin
 	@Override
 	protected void shutDown()
 	{
+		clientToolbar.removeNavigation(navigationButton);
 		filterWindow.setOpen(false);
 		overlayManager.remove(filterWindow);
 		overlayManager.remove(statOverlay);
 		mouseManager.unregisterMouseListener(filterWindow);
 		mouseManager.unregisterMouseWheelListener(filterWindow);
+		keyManager.unregisterKeyListener(filterWindow);
 		spriteManager.removeSpriteOverrides(Sprites.values());
 		clientThread.invokeLater(() ->
 		{
@@ -298,6 +367,7 @@ public class BankImprovementsPlugin extends Plugin
 	{
 		if (BankImprovementsConfig.GROUP.equals(event.getGroup()))
 		{
+			SwingUtilities.invokeLater(() -> panel.refresh(config));
 			clientThread.invokeLater(() -> widen(true));
 		}
 	}
@@ -328,10 +398,25 @@ public class BankImprovementsPlugin extends Plugin
 	public void onPostMenuSort(PostMenuSort event)
 	{
 		// Over the filter window the game's options for whatever is beneath it don't apply.
-		if (!client.isMenuOpen() && filterWindow.isMouseOver())
+		if (client.isMenuOpen() || !filterWindow.isMouseOver())
 		{
-			client.getMenu().setMenuEntries(new MenuEntry[0]);
+			return;
 		}
+		Menu menu = client.getMenu();
+		menu.setMenuEntries(new MenuEntry[0]);
+		net.runelite.api.Point mouse = client.getMouseCanvasPosition();
+		String activity = mouse == null ? null : filterWindow.activityAt(new java.awt.Point(mouse.getX(), mouse.getY()));
+		if (activity == null)
+		{
+			return;
+		}
+		// Right-click on an activity: Select (also the left-click), Pin or Unpin, Cancel.
+		String target = "<col=ff9040>" + activity + "</col>";
+		menu.createMenuEntry(-1).setOption("Cancel").setTarget("").setType(MenuAction.CANCEL);
+		menu.createMenuEntry(-1).setOption(filterWindow.isPinned(activity) ? "Unpin" : "Pin").setTarget(target)
+			.setType(MenuAction.RUNELITE).onClick(e -> filterWindow.togglePin(activity));
+		menu.createMenuEntry(-1).setOption("Select").setTarget(target)
+			.setType(MenuAction.RUNELITE).onClick(e -> filterWindow.select(activity));
 	}
 
 	/** The filter button, just right of the bank's menu (spanner) button. */
@@ -400,6 +485,26 @@ public class BankImprovementsPlugin extends Plugin
 	}
 
 	@Subscribe
+	public void onScriptPreFired(ScriptPreFired event)
+	{
+		if (event.getScriptId() == ScriptID.BANKMAIN_BUILD)
+		{
+			// Put this plugin's widgets away before the bank is built. Bank Tags keeps its list
+			// of tag tabs in spare children at the end of the item area, which can be these: any
+			// that are showing once the build is done have been taken for that.
+			for (Widget w : blankWidgets)
+			{
+				w.setHidden(true);
+			}
+			for (Widget w : ghostWidgets)
+			{
+				w.setHidden(true);
+			}
+			hiddenForBuild = true;
+		}
+	}
+
+	@Subscribe
 	public void onScriptPostFired(ScriptPostFired event)
 	{
 		int script = event.getScriptId();
@@ -417,7 +522,7 @@ public class BankImprovementsPlugin extends Plugin
 
 	private void widen(boolean relayout)
 	{
-		apply(config.extraColumns(), relayout);
+		apply(config.wideBank() ? config.extraColumns() : 0, relayout);
 	}
 
 	private void apply(int extraColumns, boolean relayout)
@@ -554,8 +659,28 @@ public class BankImprovementsPlugin extends Plugin
 			return;
 		}
 
+		if (hiddenForBuild)
+		{
+			hiddenForBuild = false;
+			releaseTaken();
+		}
+		tagView = currentTagView();
+		filterWindow.setPaused(tagView == TagView.HANDS_OFF);
+		if (tagView == TagView.HANDS_OFF)
+		{
+			standDown();
+			return;
+		}
+		forgetOtherViews(children);
+		shownItems = List.of();
+
 		String search = activeSearch();
 		BankFilter filter = filterWindow.filter();
+		filter.natureRunePrice = itemManager.getItemPrice(net.runelite.api.gameval.ItemID.NATURERUNE);
+		if (filter.duplicates)
+		{
+			countVariants();
+		}
 		Setups.Setup setup = filterWindow.activeSetup();
 		boolean filterOn = setup == null && filter.active();
 		boolean filtering = search != null || filterOn || setup != null;
@@ -591,6 +716,7 @@ public class BankImprovementsPlugin extends Plugin
 		// The top of the bank's own layout, before the filter hides anything: filtered results
 		// start there, not where their first item happened to sit (which could be tabs down).
 		int bankTop = Integer.MAX_VALUE;
+		int bankLeft = Integer.MAX_VALUE;
 		for (Widget child : children)
 		{
 			if (child == null || child.isSelfHidden() || isOurs(child))
@@ -602,6 +728,7 @@ public class BankImprovementsPlugin extends Plugin
 				int[] memory = layoutMemory.get(child.getIndex());
 				boolean ours = memory != null && child.getOriginalX() == memory[2] && child.getOriginalY() == memory[3];
 				bankTop = Math.min(bankTop, ours ? memory[1] : child.getOriginalY());
+				bankLeft = Math.min(bankLeft, ours ? memory[0] : child.getOriginalX());
 			}
 			if (filtering && (!isItem(child)
 				|| setupShown != null && !setupShown.contains(child.getIndex())
@@ -639,9 +766,9 @@ public class BankImprovementsPlugin extends Plugin
 			// Searching: best matches first, bank order between equal matches.
 			order = Comparator.comparingInt((Widget w) -> searchRank(search, w)).thenComparing(bankOrder);
 		}
-		if (filter.hasStats() && setupShown == null)
+		if (filter.sorts() && setupShown == null)
 		{
-			// Picked stats come before everything else: best weighted total first.
+			// Picked stats (or the alch margin) come before everything else, best first.
 			Comparator<BankFilter.Info> byStat = filter.order();
 			order = Comparator.<Widget, BankFilter.Info>comparing(info, byStat).thenComparing(order);
 		}
@@ -660,6 +787,19 @@ public class BankImprovementsPlugin extends Plugin
 			visible = new ArrayList<>(kept);
 		}
 
+		if (filterOn || setupShown != null)
+		{
+			List<Integer> shown = new ArrayList<>();
+			for (Widget w : visible)
+			{
+				if (isItem(w))
+				{
+					shown.add(w.getItemId());
+				}
+			}
+			shownItems = shown;
+		}
+
 		int firstX = Integer.MAX_VALUE;
 		int firstY = Integer.MAX_VALUE;
 		for (Widget w : visible)
@@ -675,6 +815,8 @@ public class BankImprovementsPlugin extends Plugin
 			return;
 		}
 		firstY = Math.min(firstY, bankTop);
+		// Likewise the left edge: results whose items all sat in later columns still start at the first.
+		firstX = Math.min(firstX, bankLeft);
 
 		int originalEnd = 0;
 		for (Widget w : visible)
@@ -688,7 +830,8 @@ public class BankImprovementsPlugin extends Plugin
 		boolean splitByTab = currentTab == 0 && !filtering && hasSeparators(visible);
 		// Blanks are per tab: none in search results, or in "view all" without separators,
 		// where tabs run together.
-		boolean editable = !filtering && (splitByTab || currentTab != 0);
+		// Nor in a tag tab or the bank's own search results: those aren't a tab's own grid.
+		boolean editable = !filtering && tagView == TagView.NONE && !searchShowing() && (splitByTab || currentTab != 0);
 		layoutColumns = columns;
 		itemCells.clear();
 		sections.clear();
@@ -857,6 +1000,142 @@ public class BankImprovementsPlugin extends Plugin
 		// Redraw the scrollbar for the new height, outside the script that is running now.
 		clientThread.invokeLater(() ->
 			client.runScript(ScriptID.UPDATE_SCROLLBAR, InterfaceID.Bankmain.SCROLLBAR, InterfaceID.Bankmain.ITEMS, scrollY));
+	}
+
+	/** The Bank Tags view that's open, if any, and how far this plugin stays out of it. */
+	private TagView currentTagView()
+	{
+		String tag = bankTags.getActiveTag();
+		return tag == null ? TagView.NONE : TagView.of(tag, bankTags.getActiveLayout() != null, hubLayoutsOn());
+	}
+
+	private boolean hubLayoutsOn()
+	{
+		for (Plugin plugin : pluginManager.getPlugins())
+		{
+			if (HUB_LAYOUTS_PLUGIN.equals(plugin.getClass().getName()))
+			{
+				return pluginManager.isPluginActive(plugin);
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Leaves the item area exactly as Bank Tags built it. Only this plugin's own widgets are put
+	 * away, and what was known about the last layout is dropped so no blank option or drop
+	 * acts on it. Widgets hidden for a filter stay listed: they're shown again by the next
+	 * layout of the bank itself.
+	 */
+	private void standDown()
+	{
+		for (Widget blank : blankWidgets)
+		{
+			blank.setHidden(true);
+		}
+		for (Widget ghost : ghostWidgets)
+		{
+			ghost.setHidden(true);
+		}
+		blankRefs.clear();
+		ghostTips.clear();
+		highlighted = null;
+		lastView = null;
+		itemCells.clear();
+		sections.clear();
+		setupGrid = null;
+		layoutColumns = VANILLA_COLUMNS;
+	}
+
+	// Which items the bank drew last time, and where: see forgetOtherViews.
+	private String lastView;
+
+	/**
+	 * Drops the remembered positions when the bank shows a different view (another tab, a tag,
+	 * a search, tabs that grew or shrank, or other items drawn). The memory is there because the bank doesn't
+	 * always put items back before a re-layout, but it only holds for the view it came from:
+	 * in another view the bank can draw an item exactly where this plugin last put it, and it
+	 * would be taken for one of ours.
+	 */
+	private void forgetOtherViews(Widget[] children)
+	{
+		Widget title = client.getWidget(InterfaceID.Bankmain.TITLE);
+		StringBuilder view = new StringBuilder();
+		view.append(title == null ? null : title.getText()).append('|').append(bankTags.getActiveTag())
+			.append('|').append(client.getVarbitValue(VarbitID.BANK_CURRENTTAB));
+		for (int varbit : TAB_COUNT_VARBITS)
+		{
+			view.append(',').append(client.getVarbitValue(varbit));
+		}
+		// The items the bank drew: those showing, plus those this plugin hid for a filter.
+		view.append('|');
+		for (Widget w : children)
+		{
+			if (w != null && isItem(w) && !isOurs(w) && (!w.isSelfHidden() || hiddenForSearch.contains(w)))
+			{
+				view.append(w.getIndex()).append(':').append(w.getItemId()).append(' ');
+			}
+		}
+		String key = view.toString();
+		if (!key.equals(lastView))
+		{
+			layoutMemory.clear();
+			lastView = key;
+		}
+	}
+
+	// Set when this plugin's widgets were hidden for a bank build that hasn't been laid out yet.
+	private boolean hiddenForBuild;
+
+	/**
+	 * Gives up any blank or ghost widget that something else showed during the bank build:
+	 * Bank Tags uses it as a tag tab's icon now. It's made a plain item widget, which is what
+	 * Bank Tags expects there, and forgotten; a new one is made when a blank is next needed.
+	 */
+	private void releaseTaken()
+	{
+		List<Widget> taken = new ArrayList<>();
+		for (Widget w : blankWidgets)
+		{
+			if (!w.isSelfHidden())
+			{
+				taken.add(w);
+			}
+		}
+		for (Widget w : ghostWidgets)
+		{
+			if (!w.isSelfHidden())
+			{
+				taken.add(w);
+			}
+		}
+		for (Widget w : taken)
+		{
+			w.setType(WidgetType.GRAPHIC);
+			w.setFilled(false);
+			w.setOpacity(0);
+			w.setOnDragCompleteListener((Object[]) null);
+			w.revalidate();
+			blankRefs.remove(w);
+			ghostTips.remove(w);
+			if (w == highlighted)
+			{
+				highlighted = null;
+			}
+		}
+		blankWidgets.removeAll(taken);
+		ghostWidgets.removeAll(taken);
+		if (!taken.isEmpty())
+		{
+			log.debug("Released {} widgets taken over during the bank build", taken.size());
+		}
+	}
+
+	/** True while the bank shows search results, fuzzy or not. */
+	private boolean searchShowing()
+	{
+		Widget title = client.getWidget(InterfaceID.Bankmain.TITLE);
+		return title != null && title.getText() != null && title.getText().startsWith("Showing items:");
 	}
 
 	/**
@@ -1346,13 +1625,13 @@ public class BankImprovementsPlugin extends Plugin
 		blank.setOpacity(0);
 	}
 
-	// Debug recorder: blank actions, drops and their results go to the client log with a
-	// [BANKDBG] prefix, so a bad layout can be traced from the actions that led to it.
+	// Debug recorder: blank actions, drops and their results go to the client log (debug level,
+	// so only with RuneLite's --debug) with a [BANKDBG] prefix, so a bad layout can be traced.
 	private int[] pendingCheck;
 
 	private void record(String message)
 	{
-		log.info("[BANKDBG] {}", message);
+		log.debug("[BANKDBG] {}", message);
 	}
 
 	private String name(int itemId)
@@ -1441,26 +1720,10 @@ public class BankImprovementsPlugin extends Plugin
 		}
 	}
 
-	@Subscribe
-	public void onCommandExecuted(CommandExecuted event)
-	{
-		if ("clearblanks".equalsIgnoreCase(event.getCommand()))
-		{
-			layouts.clear();
-			saveLayouts();
-			record("CLEAR all blanks");
-			bankSearch.layoutBank();
-		}
-	}
-
 	// Stored as "key:code,key:code" under the plugin's config group.
 	private void loadLayouts()
 	{
 		layouts.clear();
-		for (String old : OLD_KEYS)
-		{
-			configManager.unsetConfiguration(BankImprovementsConfig.GROUP, old);
-		}
 		String saved = configManager.getConfiguration(BankImprovementsConfig.GROUP, LAYOUTS_KEY);
 		if (saved == null || saved.isEmpty())
 		{
@@ -1500,7 +1763,8 @@ public class BankImprovementsPlugin extends Plugin
 	@Subscribe
 	public void onScriptCallbackEvent(ScriptCallbackEvent event)
 	{
-		if (!"bankSearchFilter".equals(event.getEventName()) || !config.fuzzySearch())
+		// With a tag open the bank asks Bank Tags which items to show, not the search text.
+		if (!"bankSearchFilter".equals(event.getEventName()) || !config.fuzzySearch() || bankTags.getActiveTag() != null)
 		{
 			return;
 		}
@@ -1786,6 +2050,7 @@ public class BankImprovementsPlugin extends Plugin
 		{
 			notes.add(Character.toUpperCase(slot.charAt(0)) + slot.substring(1) + ": nothing suitable owned (faded in the bank)");
 		}
+		notes.addAll(upgradeNotes(setup, result));
 		if (!switchNotes.isEmpty())
 		{
 			notes.add("Rows: main setup, each switch, then ammo and specs. Faded items: not owned, hover for options.");
@@ -1797,6 +2062,42 @@ public class BankImprovementsPlugin extends Plugin
 		}
 		filterWindow.setNotes(notes);
 		return shown;
+	}
+
+	/**
+	 * One line per slot of the main setup that could be better: the cheapest item from the
+	 * guide's list that beats what's picked, with its GE price. Prices are per item, from
+	 * RuneLite's GE data; a slot filled by the stat goal counts as owning nothing listed.
+	 */
+	private List<String> upgradeNotes(Setups.Setup setup, Setups.Result<Owned> result)
+	{
+		Map<String, Owned> picked = Setups.bySlot(result);
+		List<String> lines = new ArrayList<>();
+		for (String slot : Setups.SLOT_ORDER)
+		{
+			List<String> wanted = setup.slots.getOrDefault(slot, List.of());
+			if (wanted.isEmpty() || slot.equals("shield") && result.twoHanded)
+			{
+				continue;
+			}
+			Owned o = picked.get(slot);
+			String owned = o == null || result.suggested.contains(slot) ? null : itemName(o.itemId);
+			Setups.Upgrade upgrade = Setups.cheapestUpgrade(wanted, owned, name ->
+			{
+				Integer id = itemIdFor(name);
+				return id == null ? 0 : itemManager.getItemPrice(id);
+			});
+			if (upgrade != null)
+			{
+				lines.add(Character.toUpperCase(slot.charAt(0)) + slot.substring(1) + ": " + upgrade.name + " "
+					+ BankFilter.shortNumber(upgrade.price) + (owned == null ? "" : " (beats your " + owned + ")"));
+			}
+		}
+		if (!lines.isEmpty())
+		{
+			lines.add(0, "Cheapest upgrades on the GE:");
+		}
+		return lines;
 	}
 
 	/**
@@ -1924,7 +2225,83 @@ public class BankImprovementsPlugin extends Plugin
 		}
 	}
 
+	// Bank items per variant group (see ItemVariationMapping), for the duplicates filter.
+	private final Map<Integer, Integer> variantCounts = new HashMap<>();
+
+	/**
+	 * Counts, across the whole bank, how many different items share each variant group. A
+	 * placeholder isn't counted: that version isn't there any more.
+	 */
+	private void countVariants()
+	{
+		variantCounts.clear();
+		ItemContainer bank = client.getItemContainer(InventoryID.BANK);
+		if (bank == null)
+		{
+			return;
+		}
+		Set<Integer> seen = new HashSet<>();
+		for (Item item : bank.getItems())
+		{
+			if (item.getId() <= 0 || item.getQuantity() <= 0)
+			{
+				continue;
+			}
+			int id = itemManager.canonicalize(item.getId());
+			if (seen.add(id))
+			{
+				variantCounts.merge(ItemVariationMapping.map(id), 1, Integer::sum);
+			}
+		}
+	}
+
 	/** What the filter window needs to know about a bank item. */
+	/** Asks for a name, then saves what the filter or setup shows as a new Bank Tags tab. */
+	private void askTagTabName()
+	{
+		List<Integer> items = shownItems;
+		if (items.isEmpty())
+		{
+			chat("Nothing to save: turn on a filter or pick a setup that shows items first.");
+			return;
+		}
+		Setups.Setup setup = filterWindow.activeSetup();
+		chatboxPanelManager.openTextInput("Name the new tag tab (" + items.size() + " items)")
+			.value(setup != null ? setup.group + " " + setup.name : "filtered")
+			.onDone((java.util.function.Consumer<String>) name -> clientThread.invoke(() -> saveTagTab(name, items)))
+			.build();
+	}
+
+	/** Tags the items and adds the tab, unless a tab of that name exists (never merges into it). */
+	void saveTagTab(String name, List<Integer> items)
+	{
+		String tag = Text.standardize(name == null ? "" : name);
+		if (tag.isEmpty())
+		{
+			return;
+		}
+		if (tabManager.find(tag) != null || !tagManager.getItemsForTag(tag).isEmpty())
+		{
+			chat("A tag called \"" + tag + "\" already exists: pick another name.");
+			return;
+		}
+		for (int id : items)
+		{
+			tagManager.addTag(itemManager.canonicalize(id), tag, false);
+		}
+		TagTab tab = new TagTab();
+		tab.setTag(tag);
+		tab.setIconItemId(itemManager.canonicalize(items.get(0)));
+		tabManager.add(tab);
+		tabManager.save();
+		chat("Saved " + items.size() + " items as the tag tab \"" + tag + "\". It shows at the end of your tag tabs (reopen the bank if it isn't there yet).");
+	}
+
+	private void chat(String message)
+	{
+		clientThread.invoke(() -> client.addChatMessage(ChatMessageType.GAMEMESSAGE, "", message, null));
+	}
+
 	private BankFilter.Info filterInfo(Widget w)
 	{
 		return itemInfo(w.getItemId(), w.getItemQuantity());
@@ -1940,6 +2317,11 @@ public class BankImprovementsPlugin extends Plugin
 		info.members = item.isMembers();
 		info.placeholder = quantity == 0 || itemManager.getItemComposition(itemId).getPlaceholderTemplateId() != -1;
 		info.price = itemManager.getItemPrice(id);
+		info.highAlch = item.getHaPrice();
+		info.quantity = quantity;
+		info.variantGroup = ItemVariationMapping.map(id);
+		info.variants = variantCounts.getOrDefault(info.variantGroup, 0);
+		info.storedAt = storage == null ? null : storage.placeFor(item.getName());
 		ItemStats stats = itemManager.getItemStats(id);
 		if (stats != null)
 		{
@@ -1971,10 +2353,23 @@ public class BankImprovementsPlugin extends Plugin
 	}
 
 	/** The stat value to draw on a bank item, or null when no stat is picked or it doesn't apply. */
+	/**
+	 * The GE highlight's tint for a bank item: true if it can be sold on the GE, false if not,
+	 * null when the highlight is off. It only colours items, so it works in tag tabs too.
+	 */
+	Boolean geSellable(Widget item)
+	{
+		if (!filterWindow.filter().geHighlight || item == null || item.getParentId() != InterfaceID.Bankmain.ITEMS || !isItem(item) || isOurs(item))
+		{
+			return null;
+		}
+		return itemManager.getItemComposition(itemManager.canonicalize(item.getItemId())).isTradeable();
+	}
+
 	String statLabel(Widget item)
 	{
 		BankFilter filter = filterWindow.filter();
-		if (filterWindow.activeSetup() != null || !filter.hasStats() || item == null || item.getParentId() != InterfaceID.Bankmain.ITEMS || !isItem(item))
+		if (tagView == TagView.HANDS_OFF || filterWindow.activeSetup() != null || !filter.hasLabels() || item == null || item.getParentId() != InterfaceID.Bankmain.ITEMS || !isItem(item))
 		{
 			return null;
 		}

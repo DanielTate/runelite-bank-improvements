@@ -11,9 +11,20 @@ public interface BankImprovementsConfig extends Config
 	String GROUP = "bankimprovements";
 
 	@ConfigItem(
+		keyName = "wideBank",
+		name = "Wide bank",
+		description = "Widen the bank window by the number of extra columns below.",
+		position = 0
+	)
+	default boolean wideBank()
+	{
+		return false;
+	}
+
+	@ConfigItem(
 		keyName = "extraColumns",
 		name = "Extra columns",
-		description = "How many item columns to add to the bank window. The vanilla bank has 8."
+		description = "How many item columns \"Wide bank\" adds to the bank window. The vanilla bank has 8."
 			+ " The bank never grows wider than the game view allows.",
 		position = 1
 	)

@@ -6,6 +6,7 @@ import java.awt.FontMetrics;
 import java.awt.Graphics2D;
 import java.awt.Point;
 import java.awt.Rectangle;
+import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
@@ -21,6 +22,7 @@ import net.runelite.api.Client;
 import net.runelite.api.EquipmentInventorySlot;
 import net.runelite.api.gameval.SpriteID;
 import net.runelite.client.game.SpriteManager;
+import net.runelite.client.input.KeyListener;
 import net.runelite.client.input.MouseListener;
 import net.runelite.client.ui.FontManager;
 import net.runelite.client.ui.overlay.Overlay;
@@ -37,7 +39,7 @@ import net.runelite.client.ui.overlay.tooltip.TooltipManager;
  * title bar or any empty part; clicks inside it are kept from the game.
  */
 @Slf4j
-class FilterWindow extends Overlay implements MouseListener, net.runelite.client.input.MouseWheelListener
+class FilterWindow extends Overlay implements MouseListener, KeyListener, net.runelite.client.input.MouseWheelListener
 {
 	/** An equipment-slot toggle, placed like the slots in the player's equipment tab. */
 	enum Slot
@@ -185,8 +187,10 @@ class FilterWindow extends Overlay implements MouseListener, net.runelite.client
 	private int contentHeight;
 
 	private Runnable onChange = () -> { };
+	private Runnable onSaveAsTag = () -> { };
 	private boolean open;
 	private boolean bankOpen;
+	private volatile boolean paused;
 	private Point position;
 	private Point dragOffset;
 	private Point mouse;
@@ -220,7 +224,7 @@ class FilterWindow extends Overlay implements MouseListener, net.runelite.client
 
 	// Setups tab: a category, an activity from its list, then the styles. The style rows are
 	// fixed, so the tab stays the same size however many raids and bosses there are.
-	static final List<String> CATEGORIES = List.of("Raids", "Bosses", "Monsters");
+	static final List<String> CATEGORIES = List.of("Raids", "Bosses");
 	private static final List<String> STYLES = List.of("Melee", "Ranged", "Magic");
 	private static final int LIST_ROWS = 6;
 	private static final int LIST_ROW_HEIGHT = 18;
@@ -234,6 +238,18 @@ class FilterWindow extends Overlay implements MouseListener, net.runelite.client
 	private final java.util.LinkedList<String> recent = new java.util.LinkedList<>();
 	private int listScroll;
 	private Rectangle listArea;
+
+	// Search box over the activity list. Keys only go to it while it has focus (it's clicked),
+	// so typing in chat is never affected.
+	private static final int SEARCH_HEIGHT = 16;
+	static final int SEARCH_MAX = 30;
+	private Rectangle searchArea;
+	private volatile String searchText = "";
+	private volatile boolean searchFocused;
+
+	// Pinned activities (right-click > Pin), kept at the top of their category's list.
+	private final java.util.LinkedHashSet<String> pinned = new java.util.LinkedHashSet<>();
+	private java.util.function.Consumer<List<String>> onPinsChanged = pins -> { };
 
 	/** Builds the Setups tab: category tabs, activity list, style rows. */
 	void setSetups(List<Setups.Setup> setups)
@@ -251,11 +267,14 @@ class FilterWindow extends Overlay implements MouseListener, net.runelite.client
 				{
 					category = c;
 					listScroll = 0;
+					searchText = "";
 				},
-				() -> c.equals("Raids") ? "Raid setups" : c + ": coming soon"));
+				() -> c.equals("Raids") ? "Raid setups" : "Boss setups"));
 			x += TAB_WIDTH + BUTTON_GAP;
 		}
 		y += BUTTON_HEIGHT + 6;
+		searchArea = new Rectangle(0, y, contentWidth, SEARCH_HEIGHT);
+		y += SEARCH_HEIGHT + 3;
 		listArea = new Rectangle(0, y, contentWidth, LIST_ROWS * LIST_ROW_HEIGHT);
 		y += listArea.height + 8;
 
@@ -302,10 +321,14 @@ class FilterWindow extends Overlay implements MouseListener, net.runelite.client
 			() -> ways + "-way", -1, () -> false,
 			() -> ways = ways % MAX_WAYS + 1,
 			() -> "Items per switch: click to cycle 1 to " + MAX_WAYS));
+		y += BUTTON_HEIGHT + BUTTON_GAP + 4;
+		controls.add(new Control(new Rectangle(0, y, WIDE_BUTTON_WIDTH, BUTTON_HEIGHT), () -> "Save as tag", -1, () -> false,
+			() -> onSaveAsTag.run(),
+			() -> activity == null ? "Pick an activity first: saves the setup's items as a new Bank Tags tab" : "Save the items shown as a new Bank Tags tab"));
 		y += BUTTON_HEIGHT + BUTTON_GAP + 6;
 		notesTop = y;
-		// Room for a note per slot.
-		contentHeight = Math.max(contentHeight, notesTop + (Setups.SLOT_ORDER.size() + 6) * 14);
+		// Room for a note per slot, plus an upgrade line per slot.
+		contentHeight = Math.max(contentHeight, notesTop + (2 * Setups.SLOT_ORDER.size() + 6) * 14);
 		useTab(tab);
 	}
 
@@ -321,9 +344,28 @@ class FilterWindow extends Overlay implements MouseListener, net.runelite.client
 		return null;
 	}
 
-	/** The category's activities: recently used first, then the rest in A-Z order. */
-	private List<String> activities()
+	/**
+	 * The rows of the activity list. While searching: every category's matches, best first.
+	 * Otherwise the category's activities: pinned ones first, then recently used, then A-Z.
+	 */
+	List<String> activities()
 	{
+		String search = searchText.trim();
+		if (!search.isEmpty())
+		{
+			Map<String, Integer> scores = new HashMap<>();
+			for (Setups.Setup setup : allSetups)
+			{
+				int score = searchScore(search, setup.group);
+				if (score != FuzzyMatcher.NO_MATCH)
+				{
+					scores.put(setup.group, score);
+				}
+			}
+			List<String> matches = new ArrayList<>(scores.keySet());
+			matches.sort(java.util.Comparator.comparingInt((String name) -> scores.get(name)).thenComparing(name -> name));
+			return matches;
+		}
 		java.util.TreeSet<String> all = new java.util.TreeSet<>();
 		for (Setups.Setup setup : allSetups)
 		{
@@ -333,6 +375,13 @@ class FilterWindow extends Overlay implements MouseListener, net.runelite.client
 			}
 		}
 		List<String> list = new ArrayList<>();
+		for (String p : pinned)
+		{
+			if (all.remove(p))
+			{
+				list.add(p);
+			}
+		}
 		for (String r : recent)
 		{
 			if (all.remove(r))
@@ -344,15 +393,136 @@ class FilterWindow extends Overlay implements MouseListener, net.runelite.client
 		return list;
 	}
 
-	private int recentCount(List<String> list)
+	/**
+	 * How well an activity matches the search, lower is better: its initials ("cox", "tob")
+	 * match first, otherwise typo-tolerant matching as in the bank search.
+	 */
+	static int searchScore(String search, String activity)
 	{
-		int n = 0;
-		while (n < list.size() && recent.contains(list.get(n)))
+		String clean = search.toLowerCase(java.util.Locale.ROOT).replace(" ", "");
+		String initials = initials(activity);
+		if (initials.length() > 1 && initials.equals(clean))
 		{
-			n++;
+			return 0;
 		}
-		return n;
+		return FuzzyMatcher.score(search, activity);
 	}
+
+	private static String initials(String name)
+	{
+		StringBuilder sb = new StringBuilder();
+		for (String word : FuzzyMatcher.words(name))
+		{
+			sb.append(word.charAt(0));
+		}
+		return sb.toString();
+	}
+
+	/** The grey note on the right of a row: the category while searching, else pinned or recent. */
+	String rowNote(String activity)
+	{
+		if (!searchText.trim().isEmpty())
+		{
+			for (Setups.Setup setup : allSetups)
+			{
+				if (setup.group.equals(activity))
+				{
+					return setup.category();
+				}
+			}
+			return null;
+		}
+		return pinned.contains(activity) ? "pinned" : recent.contains(activity) ? "recent" : null;
+	}
+
+	boolean isPinned(String activity)
+	{
+		return pinned.contains(activity);
+	}
+
+	void togglePin(String activity)
+	{
+		if (!pinned.remove(activity))
+		{
+			pinned.add(activity);
+		}
+		onPinsChanged.accept(new ArrayList<>(pinned));
+	}
+
+	/** Pins saved from an earlier session, and where to save them when they change. */
+	void setPins(List<String> pins, java.util.function.Consumer<List<String>> onPinsChanged)
+	{
+		pinned.clear();
+		pinned.addAll(pins);
+		this.onPinsChanged = onPinsChanged;
+	}
+
+	String searchText()
+	{
+		return searchText;
+	}
+
+	boolean isSearchFocused()
+	{
+		return searchFocused;
+	}
+
+	String activity()
+	{
+		return activity;
+	}
+
+	/** Picks an activity, from the right-click menu's "Select" or Enter in the search box. */
+	void select(String picked)
+	{
+		if (!picked.equals(activity))
+		{
+			pickActivity(picked);
+		}
+		onChange.run();
+	}
+
+	/** The activity row under a point on the game canvas, or null. */
+	String activityAt(Point p)
+	{
+		if (!showing() || tab != Tab.SETUPS || listArea == null || p == null)
+		{
+			return null;
+		}
+		Point origin = setupsOrigin(bounds());
+		Rectangle box = new Rectangle(listArea);
+		box.translate(origin.x, origin.y);
+		if (!box.contains(p) || p.x >= box.x + box.width - SCROLLBAR_WIDTH - 1)
+		{
+			return null;
+		}
+		int row = (p.y - box.y - 1) / LIST_ROW_HEIGHT;
+		List<String> list = activities();
+		int index = listScroll + row;
+		return row >= 0 && row < LIST_ROWS && index < list.size() ? list.get(index) : null;
+	}
+
+	private void drawSearch(Graphics2D g, Point origin)
+	{
+		Rectangle box = new Rectangle(searchArea);
+		box.translate(origin.x, origin.y);
+		g.setColor(new Color(0x2b251c));
+		g.fillRect(box.x, box.y, box.width, box.height);
+		g.setColor(searchFocused ? BUTTON_LIGHT : BUTTON_EDGE);
+		g.drawRect(box.x, box.y, box.width - 1, box.height - 1);
+		FontMetrics fm = g.getFontMetrics();
+		int textY = box.y + (box.height + fm.getAscent()) / 2 - 1;
+		String text = searchText;
+		if (text.isEmpty() && !searchFocused)
+		{
+			shadowText(g, "Search all activities", box.x + 5, textY, Color.GRAY);
+			return;
+		}
+		// A blinking caret while focused, like the game's own input boxes.
+		boolean caret = searchFocused && System.currentTimeMillis() / 500 % 2 == 0;
+		shadowText(g, text + (caret ? "*" : ""), box.x + 5, textY, Color.WHITE);
+	}
+
 
 	private void pickActivity(String picked)
 	{
@@ -378,12 +548,12 @@ class FilterWindow extends Overlay implements MouseListener, net.runelite.client
 		g.drawRect(box.x, box.y, box.width - 1, box.height - 1);
 
 		List<String> list = activities();
-		int recents = recentCount(list);
 		listScroll = Math.max(0, Math.min(listScroll, list.size() - LIST_ROWS));
 		FontMetrics fm = g.getFontMetrics();
 		if (list.isEmpty())
 		{
-			shadowText(g, category + ": coming soon", box.x + 6, box.y + 13, Color.GRAY);
+			String empty = searchText.trim().isEmpty() ? "No " + category.toLowerCase() + " yet" : "No activity matches \"" + searchText.trim() + "\"";
+			shadowText(g, empty, box.x + 6, box.y + 13, Color.GRAY);
 		}
 		for (int i = 0; i < LIST_ROWS && listScroll + i < list.size(); i++)
 		{
@@ -403,10 +573,10 @@ class FilterWindow extends Overlay implements MouseListener, net.runelite.client
 			}
 			int textY = row.y + (row.height + fm.getAscent()) / 2 - 1;
 			shadowText(g, name, row.x + 5, textY, name.equals(activity) ? Color.WHITE : ORANGE);
-			if (index < recents)
+			String note = rowNote(name);
+			if (note != null)
 			{
-				String tag = "recent";
-				shadowText(g, tag, row.x + row.width - fm.stringWidth(tag) - 5, textY, Color.GRAY);
+				shadowText(g, note, row.x + row.width - fm.stringWidth(note) - 5, textY, Color.GRAY);
 			}
 		}
 
@@ -549,7 +719,7 @@ class FilterWindow extends Overlay implements MouseListener, net.runelite.client
 		y += BUTTON_HEIGHT + BUTTON_GAP;
 		option(columns[0], y, () -> filter.trade.label, () -> filter.trade != BankFilter.Trade.ANY,
 			() -> filter.trade = BankFilter.Trade.values()[(filter.trade.ordinal() + 1) % BankFilter.Trade.values().length],
-			() -> "Click to cycle: any, tradeable, untradeable");
+			() -> "Click to cycle: any, tradeable (can be sold on the GE), untradeable");
 		option(columns[1], y, () -> filter.hands.label, () -> filter.hands != BankFilter.Hands.ANY,
 			() -> filter.hands = BankFilter.Hands.values()[(filter.hands.ordinal() + 1) % BankFilter.Hands.values().length],
 			() -> "Click to cycle: either setup, 1-handed weapon + shield, 2-handed weapon (no shield)");
@@ -559,6 +729,42 @@ class FilterWindow extends Overlay implements MouseListener, net.runelite.client
 		y += BUTTON_HEIGHT + BUTTON_GAP;
 		option(columns[0], y, () -> "F2P only", () -> filter.freeToPlayOnly,
 			() -> filter.freeToPlayOnly = !filter.freeToPlayOnly, () -> "Only free-to-play items");
+		option(columns[1], y, () -> !filter.alchOverGe ? "Alch > GE" : filter.countNatureRune ? "Alch - nature" : "Alch > GE",
+			() -> filter.alchOverGe,
+			() ->
+			{
+				// Off, then alch over GE price, then the same with a nature rune taken off, then off.
+				if (!filter.alchOverGe)
+				{
+					filter.alchOverGe = true;
+				}
+				else if (!filter.countNatureRune)
+				{
+					filter.countNatureRune = true;
+				}
+				else
+				{
+					filter.alchOverGe = false;
+					filter.countNatureRune = false;
+				}
+			},
+			() -> "Click to cycle: high alch above GE price; the same minus a nature rune (real profit); off");
+		option(columns[2], y, () -> "GE highlight", () -> filter.geHighlight,
+			() -> filter.geHighlight = !filter.geHighlight,
+			() -> "Tint items: green can be sold on the GE, red can't");
+		y += BUTTON_HEIGHT + BUTTON_GAP;
+		option(columns[0], y, () -> "By value", () -> filter.byValue,
+			() -> filter.byValue = !filter.byValue,
+			() -> "Most valuable stacks first (GE price x amount), value drawn on each item");
+		option(columns[1], y, () -> "Duplicates", () -> filter.duplicates,
+			() -> filter.duplicates = !filter.duplicates,
+			() -> "Only items with another version in the bank (charges, ornament kits), side by side. Use view-all to see every tab");
+		option(columns[2], y, () -> "Elsewhere", () -> filter.storeElsewhere,
+			() -> filter.storeElsewhere = !filter.storeElsewhere,
+			() -> "Items you could keep outside the bank (leprechaun, seed vault, POH, pets), grouped by place. Some POH spots need the whole set");
+		y += BUTTON_HEIGHT + BUTTON_GAP;
+		option(columns[0], y, () -> "Save as tag", () -> false, () -> onSaveAsTag.run(),
+			() -> !filter.active() ? "Turn on a filter first: saves the items it shows as a new Bank Tags tab" : "Save the items shown as a new Bank Tags tab");
 		option(columns[2], y, () -> "Clear all", () -> false, filter::clear, () -> "Turn every filter off");
 		y += BUTTON_HEIGHT;
 
@@ -592,6 +798,11 @@ class FilterWindow extends Overlay implements MouseListener, net.runelite.client
 		controls.add(new Control(new Rectangle(x, y, WIDE_BUTTON_WIDTH, BUTTON_HEIGHT), label, -1, on, click, tooltip));
 	}
 
+	void setOnSaveAsTag(Runnable onSaveAsTag)
+	{
+		this.onSaveAsTag = onSaveAsTag;
+	}
+
 	void setOnChange(Runnable onChange)
 	{
 		this.onChange = onChange;
@@ -622,6 +833,8 @@ class FilterWindow extends Overlay implements MouseListener, net.runelite.client
 			filter.clear();
 			activity = null;
 			switchStyles.clear();
+			searchFocused = false;
+			searchText = "";
 		}
 		onChange.run();
 	}
@@ -633,7 +846,14 @@ class FilterWindow extends Overlay implements MouseListener, net.runelite.client
 		if (!bankOpen)
 		{
 			dragOffset = null;
+			searchFocused = false;
 		}
+	}
+
+	/** Filters and setups don't apply while Bank Tags is laying the bank out; the title says so. */
+	void setPaused(boolean paused)
+	{
+		this.paused = paused;
 	}
 
 	private boolean showing()
@@ -665,7 +885,8 @@ class FilterWindow extends Overlay implements MouseListener, net.runelite.client
 		g.drawLine(title.x, title.y + title.height, title.x + title.width, title.y + title.height);
 		g.setFont(FontManager.getRunescapeBoldFont());
 		FontMetrics fm = g.getFontMetrics();
-		shadowText(g, TITLE, title.x + (title.width - fm.stringWidth(TITLE)) / 2,
+		String titleText = paused ? TITLE + " (paused)" : TITLE;
+		shadowText(g, titleText, title.x + (title.width - fm.stringWidth(titleText)) / 2,
 			title.y + (title.height + fm.getAscent()) / 2 - 2, ORANGE);
 
 		Rectangle close = closeButton(bounds);
@@ -693,6 +914,7 @@ class FilterWindow extends Overlay implements MouseListener, net.runelite.client
 		if (tab == Tab.SETUPS)
 		{
 			int y = origin.y + notesTop + 11;
+			drawSearch(g, origin);
 			drawList(g, origin);
 			List<String> lines = activity == null ? List.of("Pick an activity to see the best gear you own for it.")
 				: activeSetup() == null ? List.of(activity + " has no " + mainStyle.toLowerCase() + " setup.") : notes;
@@ -936,10 +1158,28 @@ class FilterWindow extends Overlay implements MouseListener, net.runelite.client
 		Point p = e.getPoint();
 		if (!b.contains(p))
 		{
+			// A click anywhere else gives the keys back to the game.
+			searchFocused = false;
+			return e;
+		}
+		if (e.getButton() == MouseEvent.BUTTON3 && activityAt(p) != null)
+		{
+			// Let the game open its menu: the plugin fills it with Select and Pin.
 			return e;
 		}
 		e.consume();
 		if (e.getButton() != MouseEvent.BUTTON1)
+		{
+			return e;
+		}
+		Rectangle search = searchArea == null || tab != Tab.SETUPS ? null : new Rectangle(searchArea);
+		if (search != null)
+		{
+			Point so = setupsOrigin(b);
+			search.translate(so.x, so.y);
+		}
+		searchFocused = search != null && search.contains(p);
+		if (searchFocused)
 		{
 			return e;
 		}
@@ -957,6 +1197,7 @@ class FilterWindow extends Overlay implements MouseListener, net.runelite.client
 			{
 				control.click.run();
 				useTab(tab);
+				searchFocused = false;
 				onChange.run();
 				return e;
 			}
@@ -1035,6 +1276,80 @@ class FilterWindow extends Overlay implements MouseListener, net.runelite.client
 	{
 		mouse = null;
 		return e;
+	}
+
+	// Keys: only while the search box has focus. Every key is taken then, so nothing typed
+	// reaches chat or moves the camera.
+
+	@Override
+	public void keyTyped(KeyEvent e)
+	{
+		if (!typing())
+		{
+			return;
+		}
+		char c = e.getKeyChar();
+		if (c >= ' ' && c != KeyEvent.CHAR_UNDEFINED && c != 127 && searchText.length() < SEARCH_MAX)
+		{
+			searchText = searchText + c;
+			listScroll = 0;
+		}
+		e.consume();
+	}
+
+	@Override
+	public void keyPressed(KeyEvent e)
+	{
+		if (!typing())
+		{
+			return;
+		}
+		switch (e.getKeyCode())
+		{
+			case KeyEvent.VK_BACK_SPACE:
+				if (!searchText.isEmpty())
+				{
+					searchText = searchText.substring(0, searchText.length() - 1);
+					listScroll = 0;
+				}
+				break;
+			case KeyEvent.VK_ESCAPE:
+				// First clears the text, then lets go of the keys.
+				if (searchText.isEmpty())
+				{
+					searchFocused = false;
+				}
+				searchText = "";
+				listScroll = 0;
+				break;
+			case KeyEvent.VK_ENTER:
+			{
+				List<String> list = activities();
+				if (!list.isEmpty())
+				{
+					select(list.get(0));
+				}
+				searchFocused = false;
+				break;
+			}
+			default:
+				break;
+		}
+		e.consume();
+	}
+
+	@Override
+	public void keyReleased(KeyEvent e)
+	{
+		if (typing())
+		{
+			e.consume();
+		}
+	}
+
+	private boolean typing()
+	{
+		return searchFocused && showing() && tab == Tab.SETUPS;
 	}
 
 	/** True while the mouse is over the window, so the game's menu can be emptied there. */

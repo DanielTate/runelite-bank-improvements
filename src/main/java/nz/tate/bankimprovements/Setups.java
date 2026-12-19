@@ -40,7 +40,7 @@ final class Setups
 			return group + " - " + name;
 		}
 
-		/** "Raids", "Bosses" or "Monsters": the Setups tab's category for this setup. */
+		/** "Raids" or "Bosses": the Setups tab's category for this setup. */
 		String category;
 
 		String category()
@@ -396,6 +396,54 @@ final class Setups
 			names.add(name.trim());
 		}
 		return names;
+	}
+
+	/** An item from a slot's list to buy: its name and GE price. */
+	static final class Upgrade
+	{
+		final String name;
+		final long price;
+
+		Upgrade(String name, long price)
+		{
+			this.name = name;
+			this.price = price;
+		}
+	}
+
+	/**
+	 * The cheapest item listed above what's owned for a slot, by GE price. With nothing owned
+	 * from the list ({@code owned} null, or not listed) every entry counts. Items without a GE
+	 * price (untradeable, or not known yet) can't be bought, so they're skipped. Null when
+	 * the owned item is already the best, or nothing better can be bought.
+	 */
+	static Upgrade cheapestUpgrade(List<String> wanted, String owned, java.util.function.ToLongFunction<String> price)
+	{
+		int rank = wanted.size();
+		if (owned != null)
+		{
+			for (int i = 0; i < wanted.size(); i++)
+			{
+				if (matchesEntry(wanted.get(i), owned))
+				{
+					rank = i;
+					break;
+				}
+			}
+		}
+		Upgrade cheapest = null;
+		for (int i = 0; i < rank; i++)
+		{
+			for (String name : names(wanted.get(i)))
+			{
+				long p = price.applyAsLong(name);
+				if (p > 0 && (cheapest == null || p < cheapest.price))
+				{
+					cheapest = new Upgrade(name, p);
+				}
+			}
+		}
+		return cheapest;
 	}
 
 	static boolean matchesEntry(String entry, String actual)

@@ -1,5 +1,5 @@
 {
-  "source": "Gear lists from the Old School RuneScape Wiki (oldschool.runescape.wiki): Chambers of Xeric/Strategies, Theatre of Blood/Strategies and Tombs of Amascut/Strategies, December 2026. Wiki content is licensed CC BY-NC-SA 3.0. Each slot lists items best first. Void set rules and stat goals are this plugin's own: the goal picks the best item you own for a slot when nothing from its list is in the bank.",
+  "source": "Gear lists from the Old School RuneScape Wiki (oldschool.runescape.wiki): Chambers of Xeric/Strategies, Theatre of Blood/Strategies and Tombs of Amascut/Strategies and boss strategy pages (Vorkath, Zulrah, God Wars Dungeon generals), Zulrah, God Wars Dungeon generals), December 2026. Wiki content is licensed CC BY-NC-SA 3.0. Each slot lists items best first. Void set rules and stat goals are this plugin's own: the goal picks the best item you own for a slot when nothing from its list is in the bank.",
   "setups": [
     {
       "group": "Chambers of Xeric",
@@ -904,6 +904,1326 @@
         }
       ],
       "category": "Raids"
+    },
+    {
+      "group": "Vorkath",
+      "name": "Ranged",
+      "category": "Bosses",
+      "slots": {
+        "head": [
+          "Masori mask (f)",
+          "Masori mask / Serpentine helm",
+          "Crystal helm",
+          "Karil's coif / Hueycoatl hide coif / Blessed coif",
+          "Archer helm"
+        ],
+        "cape": [
+          "Dizana's quiver",
+          "Ava's assembler",
+          "Ava's accumulator / Ranging cape"
+        ],
+        "neck": [
+          "Salve amulet(ei)"
+        ],
+        "ammo": [
+          "Diamond ascension bolts (e)",
+          "Ruby dragon bolts (e)",
+          "Ruby bolts (e)"
+        ],
+        "weapon": [
+          "Ascension crossbows",
+          "Dragon hunter crossbow / Toxic blowpipe",
+          "Bow of Faerdhinen",
+          "Armadyl crossbow / Dragon crossbow",
+          "Rune crossbow"
+        ],
+        "body": [
+          "Masori body (f)",
+          "Masori body",
+          "Crystal body",
+          "Karil's leathertop / Hueycoatl hide body / Blessed body",
+          "Black d'hide body"
+        ],
+        "shield": [
+          "Twisted buckler / Dragonfire ward",
+          "Anti-dragon shield"
+        ],
+        "legs": [
+          "Masori chaps (f)",
+          "Masori chaps",
+          "Crystal legs",
+          "Karil's leatherskirt / Hueycoatl hide chaps / Blessed chaps",
+          "Black d'hide chaps"
+        ],
+        "hands": [
+          "Zaryte vambraces",
+          "Barrows gloves"
+        ],
+        "feet": [
+          "Avernic treads (max)",
+          "Pegasian boots",
+          "Ranger boots",
+          "Blessed boots / Aranea boots",
+          "Mixed hide boots"
+        ],
+        "ring": [
+          "Venator ring / Lightbearer",
+          "Archers ring (i) / Ring of the gods (i)",
+          "Ring of suffering (ri)",
+          "Ring of shadows",
+          "Explorer's ring 4"
+        ]
+      },
+      "specs": [
+        "Zaryte crossbow",
+        "Toxic blowpipe",
+        "Elder maul / Bandos godsword / Tonalztics of Ralos",
+        "Armadyl crossbow"
+      ],
+      "aim": {
+        "RANGED_STRENGTH": 3,
+        "RANGED_ATTACK": 1
+      },
+      "sets": [
+        {
+          "name": "Void",
+          "slots": {
+            "head": [
+              "Void ranger helm"
+            ],
+            "body": [
+              "Elite void top",
+              "Void knight top"
+            ],
+            "legs": [
+              "Elite void robe",
+              "Void knight robe"
+            ],
+            "hands": [
+              "Void knight gloves"
+            ]
+          },
+          "unless": {
+            "body": [
+              "Masori body (f)",
+              "Masori body"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "group": "Vorkath",
+      "name": "Melee",
+      "category": "Bosses",
+      "slots": {
+        "head": [
+          "Torva full helm",
+          "Neitiznot faceguard",
+          "Serpentine helm / Oathplate helm",
+          "Justiciar faceguard / Blood Moon helm",
+          "Helm of Neitiznot"
+        ],
+        "cape": [
+          "Infernal cape",
+          "Fire cape",
+          "Ardougne cloak 4"
+        ],
+        "neck": [
+          "Amulet of rancour / Salve amulet (e)",
+          "Amulet of torture"
+        ],
+        "ammo": [
+          "Rada's blessing 4",
+          "Unholy blessing / Holy blessing / Peaceful blessing / Honourable blessing / War blessing / Ancient blessing / Rada's blessing 3 / Rada's blessing 2"
+        ],
+        "weapon": [
+          "Dragon hunter lance",
+          "Osmumten's fang",
+          "Ghrazi rapier",
+          "Zamorakian hasta / Abyssal dagger",
+          "Belle's folly"
+        ],
+        "body": [
+          "Torva platebody",
+          "Bandos chestplate / Oathplate chest",
+          "Justiciar chestguard / Blood Moon chestplate",
+          "Fighter torso"
+        ],
+        "shield": [
+          "Avernic defender",
+          "Dragonfire shield / Dragon defender / Rondache"
+        ],
+        "legs": [
+          "Torva platelegs",
+          "Bandos tassets / Oathplate legs",
+          "Justiciar legguards / Blood Moon tassets"
+        ],
+        "hands": [
+          "Ferocious gloves",
+          "Barrows gloves"
+        ],
+        "feet": [
+          "Avernic treads (max)",
+          "Primordial boots / Echo boots",
+          "Dragon boots / Guardian boots",
+          "Granite boots / Rune boots"
+        ],
+        "ring": [
+          "Ultor ring",
+          "Berserker ring (i) / Lightbearer"
+        ]
+      },
+      "specs": [
+        "Voidwaker / Burning claws",
+        "Dragon claws",
+        "Elder maul / Bandos godsword / Crimson kisten",
+        "Dragon warhammer",
+        "Bone dagger"
+      ],
+      "aim": {
+        "STRENGTH": 3,
+        "SLASH_ATTACK": 1,
+        "STAB_ATTACK": 1,
+        "CRUSH_ATTACK": 1
+      },
+      "sets": [
+        {
+          "name": "Void",
+          "slots": {
+            "head": [
+              "Void melee helm"
+            ],
+            "body": [
+              "Elite void top",
+              "Void knight top"
+            ],
+            "legs": [
+              "Elite void robe",
+              "Void knight robe"
+            ],
+            "hands": [
+              "Void knight gloves"
+            ]
+          },
+          "unless": {
+            "body": [
+              "Torva platebody",
+              "Oathplate chest"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "group": "Zulrah",
+      "name": "Magic",
+      "category": "Bosses",
+      "slots": {
+        "head": [
+          "Ancestral hat",
+          "Virtus mask",
+          "Serpentine helm / Ahrim's hood / Blue Moon helm",
+          "Dagon'hai hat / Infinity hat / Bloodbark helm",
+          "Mystic hat"
+        ],
+        "cape": [
+          "Imbued zamorak cape / Imbued saradomin cape / Imbued guthix cape"
+        ],
+        "neck": [
+          "Occult necklace",
+          "Elemental amulet / Amulet of fire",
+          "Amulet of fury / Bonecrusher necklace",
+          "Amulet of glory"
+        ],
+        "ammo": [
+          "Rada's blessing 4",
+          "Unholy blessing / Holy blessing / Peaceful blessing / Honourable blessing / War blessing / Ancient blessing / Rada's blessing 3 / Rada's blessing 2"
+        ],
+        "weapon": [
+          "Tumeken's shadow / Eye of Ayak / Zorya's tome",
+          "Harmonised Nightmare staff",
+          "Sanguinesti staff / Twinflame staff / Staff of the Dead",
+          "Trident of the Swamp / Smoke battlestaff / Purging staff"
+        ],
+        "body": [
+          "Ancestral robe top",
+          "Virtus robe top",
+          "Ahrim's robetop / Blue Moon chestplate",
+          "Dagon'hai robe top / Infinity top / Bloodbark body",
+          "Mystic robe top"
+        ],
+        "shield": [
+          "Tome of Fire / Elidinis' ward (f)",
+          "Arcane spirit shield",
+          "Elidinis' ward / Mage's book",
+          "Ancient wyvern shield / Malediction ward",
+          "Book of the Dead / Book of Darkness"
+        ],
+        "legs": [
+          "Ancestral robe bottom",
+          "Virtus robe bottom",
+          "Ahrim's robeskirt / Blue Moon tassets",
+          "Dagon'hai robe bottom / Infinity bottoms / Bloodbark legs",
+          "Mystic robe bottom"
+        ],
+        "hands": [
+          "Confliction gauntlets",
+          "Tormented bracelet",
+          "Barrows gloves"
+        ],
+        "feet": [
+          "Avernic treads (max)",
+          "Eternal boots / Echo boots",
+          "Infinity boots / Aranea boots"
+        ],
+        "ring": [
+          "Magus ring",
+          "Ring of recoil"
+        ]
+      },
+      "specs": [
+        "Zorya's tome"
+      ],
+      "aim": {
+        "MAGIC_DAMAGE": 3,
+        "MAGIC_ATTACK": 1
+      },
+      "sets": [
+        {
+          "name": "Void",
+          "slots": {
+            "head": [
+              "Void mage helm"
+            ],
+            "body": [
+              "Elite void top",
+              "Void knight top"
+            ],
+            "legs": [
+              "Elite void robe",
+              "Void knight robe"
+            ],
+            "hands": [
+              "Void knight gloves"
+            ]
+          },
+          "unless": {
+            "body": [
+              "Ancestral robe top",
+              "Virtus robe top"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "group": "Zulrah",
+      "name": "Ranged",
+      "category": "Bosses",
+      "slots": {
+        "head": [
+          "Masori mask (f)",
+          "Crystal helm / Masori mask",
+          "Serpentine helm",
+          "Blessed coif / Karil's coif"
+        ],
+        "cape": [
+          "Dizana's quiver",
+          "Ava's assembler",
+          "Ava's accumulator",
+          "Ranging cape"
+        ],
+        "neck": [
+          "Necklace of rupture",
+          "Necklace of anguish",
+          "Amulet of fury / Amulet of glory / Amulet of the Damned",
+          "Bonecrusher necklace / Dragonbone necklace"
+        ],
+        "ammo": [
+          "Seeking dragon arrow / Diamond ascension bolts (e)",
+          "Seeking amethyst arrow",
+          "Dragon arrow",
+          "Amethyst arrow",
+          "Moonlight antler bolts / Atlatl dart / Ruby bolts (e)",
+          "Bolt rack"
+        ],
+        "weapon": [
+          "Twisted bow / Ascension crossbows",
+          "Toxic blowpipe",
+          "Bow of Faerdhinen",
+          "Hunters' sunlight crossbow / Eclipse atlatl",
+          "Karil's crossbow",
+          "Rune crossbow",
+          "Magic shortbow (i) / Rosewood blowpipe"
+        ],
+        "body": [
+          "Masori body (f)",
+          "Crystal body / Masori body",
+          "Hueycoatl hide body",
+          "Blessed body / Karil's leathertop",
+          "Black d'hide body"
+        ],
+        "legs": [
+          "Masori chaps (f)",
+          "Crystal legs / Masori chaps",
+          "Hueycoatl hide chaps",
+          "Blessed chaps / Karil's leatherskirt",
+          "Black d'hide chaps"
+        ],
+        "hands": [
+          "Zaryte vambraces",
+          "Barrows gloves"
+        ],
+        "feet": [
+          "Avernic treads (max)",
+          "Echo boots / Pegasian boots",
+          "Blessed boots",
+          "Aranea boots"
+        ],
+        "ring": [
+          "Ring of suffering (i) / Venator ring",
+          "Ring of recoil"
+        ]
+      },
+      "specs": [
+        "Dragon knife",
+        "Toxic blowpipe / Rosewood blowpipe",
+        "Dark bow",
+        "Tonalztics of Ralos / Accursed sceptre",
+        "Magic comp bow / Magic longbow"
+      ],
+      "aim": {
+        "RANGED_STRENGTH": 3,
+        "RANGED_ATTACK": 1
+      },
+      "sets": [
+        {
+          "name": "Void",
+          "slots": {
+            "head": [
+              "Void ranger helm"
+            ],
+            "body": [
+              "Elite void top",
+              "Void knight top"
+            ],
+            "legs": [
+              "Elite void robe",
+              "Void knight robe"
+            ],
+            "hands": [
+              "Void knight gloves"
+            ]
+          },
+          "unless": {
+            "body": [
+              "Masori body (f)",
+              "Masori body"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "group": "Zulrah",
+      "name": "Melee",
+      "category": "Bosses",
+      "slots": {
+        "head": [
+          "Torva full helm / Oathplate helm",
+          "Serpentine helm",
+          "Neitiznot faceguard",
+          "Blood Moon helm",
+          "Eclipse Moon helm / Helm of Neitiznot"
+        ],
+        "cape": [
+          "Infernal cape",
+          "Fire cape"
+        ],
+        "neck": [
+          "Amulet of rancour",
+          "Amulet of torture",
+          "Amulet of fury",
+          "Amulet of glory"
+        ],
+        "ammo": [
+          "Atlatl dart"
+        ],
+        "weapon": [
+          "Noxious halberd / Eclipse atlatl"
+        ],
+        "body": [
+          "Torva platebody / Oathplate chest",
+          "Bandos chestplate",
+          "Blood Moon chestplate",
+          "Fighter torso",
+          "Torag's platebody"
+        ],
+        "legs": [
+          "Torva platelegs / Oathplate legs",
+          "Bandos tassets",
+          "Blood Moon tassets",
+          "Obsidian platelegs",
+          "Torag's platelegs"
+        ],
+        "hands": [
+          "Ferocious gloves",
+          "Barrows gloves"
+        ],
+        "feet": [
+          "Avernic treads (max)",
+          "Primordial boots / Echo boots",
+          "Dragon boots / Spiked manacles / Aranea boots / Guardian boots"
+        ],
+        "ring": [
+          "Ring of suffering (ri)",
+          "Ultor ring",
+          "Berserker ring (i) / Lightbearer",
+          "Ring of recoil"
+        ]
+      },
+      "specs": [
+        "Crystal halberd",
+        "Dragon halberd"
+      ],
+      "aim": {
+        "STRENGTH": 3,
+        "SLASH_ATTACK": 1,
+        "STAB_ATTACK": 1,
+        "CRUSH_ATTACK": 1
+      },
+      "sets": [
+        {
+          "name": "Void",
+          "slots": {
+            "head": [
+              "Void melee helm"
+            ],
+            "body": [
+              "Elite void top",
+              "Void knight top"
+            ],
+            "legs": [
+              "Elite void robe",
+              "Void knight robe"
+            ],
+            "hands": [
+              "Void knight gloves"
+            ]
+          },
+          "unless": {
+            "body": [
+              "Torva platebody",
+              "Oathplate chest"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "group": "General Graardor",
+      "name": "Melee",
+      "category": "Bosses",
+      "slots": {
+        "head": [
+          "Torva full helm",
+          "Justiciar faceguard",
+          "Serpentine helm",
+          "Neitiznot faceguard",
+          "Guthan's helm / Verac's helm / Helm of Neitiznot"
+        ],
+        "cape": [
+          "Infernal cape",
+          "Fire cape",
+          "Max cape",
+          "Defence cape",
+          "Obsidian cape"
+        ],
+        "neck": [
+          "Amulet of blood fury",
+          "Amulet of rancour",
+          "Amulet of torture",
+          "Amulet of fury",
+          "Amulet of glory"
+        ],
+        "ammo": [
+          "Unholy blessing / Rada's blessing 4",
+          "War blessing"
+        ],
+        "weapon": [
+          "Osmumten's fang",
+          "Inquisitor's mace / Ghrazi rapier / Blade of Saeldor",
+          "Abyssal tentacle",
+          "Zamorakian hasta",
+          "Abyssal whip / Zombie axe"
+        ],
+        "body": [
+          "Torva platebody / Masori body (f)",
+          "Justiciar chestguard",
+          "Bandos chestplate",
+          "Karil's leathertop / Zamorak d'hide body"
+        ],
+        "shield": [
+          "Rondache / Elysian spirit shield",
+          "Dragonfire shield",
+          "Avernic defender",
+          "Spectral spirit shield",
+          "Toktz-ket-xil / Crystal shield"
+        ],
+        "legs": [
+          "Torva platelegs",
+          "Justiciar legguards",
+          "Bandos tassets"
+        ],
+        "hands": [
+          "Barrows gloves",
+          "Ferocious gloves",
+          "Regen bracelet"
+        ],
+        "feet": [
+          "Avernic treads (max)",
+          "Echo boots / Guardian boots",
+          "Primordial boots",
+          "Dragon boots"
+        ],
+        "ring": [
+          "Lightbearer",
+          "Ring of suffering (ri)",
+          "Berserker ring (i)",
+          "Ring of the gods (i)",
+          "Ring of life"
+        ]
+      },
+      "specs": [
+        "Voidwaker",
+        "Saradomin godsword",
+        "Dragon claws",
+        "Elder maul / Dragon warhammer",
+        "Bandos godsword"
+      ],
+      "aim": {
+        "STRENGTH": 3,
+        "SLASH_ATTACK": 1,
+        "STAB_ATTACK": 1,
+        "CRUSH_ATTACK": 1
+      }
+    },
+    {
+      "group": "General Graardor",
+      "name": "Ranged",
+      "category": "Bosses",
+      "slots": {
+        "head": [
+          "Crystal helm",
+          "Masori mask (f)",
+          "Bandos coif",
+          "Armadyl helmet",
+          "Karil's coif"
+        ],
+        "cape": [
+          "Dizana's quiver",
+          "Ava's assembler",
+          "Ava's accumulator"
+        ],
+        "neck": [
+          "Necklace of rupture",
+          "Necklace of anguish",
+          "Amulet of fury"
+        ],
+        "ammo": [
+          "War blessing / Unholy blessing",
+          "Diamond dragon bolts (e)",
+          "Diamond bolts (e)"
+        ],
+        "weapon": [
+          "Bow of Faerdhinen",
+          "Zaryte crossbow",
+          "Armadyl crossbow / Dragon crossbow",
+          "Rune crossbow"
+        ],
+        "body": [
+          "Crystal body",
+          "Masori body (f)",
+          "Armadyl chestplate",
+          "Karil's leathertop"
+        ],
+        "shield": [
+          "Elysian spirit shield / Rondache",
+          "Spectral spirit shield / Dragonfire ward",
+          "Twisted buckler / Dragonfire shield",
+          "Odium ward / Crystal shield"
+        ],
+        "legs": [
+          "Crystal legs",
+          "Masori chaps (f)",
+          "Armadyl chainskirt",
+          "Karil's leatherskirt"
+        ],
+        "hands": [
+          "Zaryte vambraces",
+          "Zamorak bracers / Bandos bracers",
+          "Barrows gloves"
+        ],
+        "feet": [
+          "Avernic treads (max)",
+          "Zamorak d'hide boots / Bandos d'hide boots",
+          "Mixed hide boots"
+        ],
+        "ring": [
+          "Ring of suffering (i) / Venator ring",
+          "Archers ring (i)",
+          "Ring of shadows",
+          "Ring of the gods (i)",
+          "Explorer's ring"
+        ]
+      },
+      "specs": [
+        "Toxic blowpipe"
+      ],
+      "aim": {
+        "RANGED_STRENGTH": 3,
+        "RANGED_ATTACK": 1
+      }
+    },
+    {
+      "group": "General Graardor",
+      "name": "Magic",
+      "category": "Bosses",
+      "slots": {
+        "head": [
+          "Ancestral hat",
+          "Virtus mask",
+          "Ahrim's hood / Blue Moon helm / Dagon'hai hat / Bloodbark helm"
+        ],
+        "cape": [
+          "Imbued Zamorak cape"
+        ],
+        "neck": [
+          "Occult necklace"
+        ],
+        "ammo": [
+          "War blessing"
+        ],
+        "weapon": [
+          "Tumeken's shadow",
+          "Eye of Ayak"
+        ],
+        "body": [
+          "Ancestral robe top",
+          "Virtus robe top",
+          "Ahrim's robetop / Blue Moon chestplate / Dagon'hai robe top / Bloodbark body"
+        ],
+        "shield": [
+          "Elidinis' ward (f)",
+          "Arcane spirit shield",
+          "Ancient wyvern shield",
+          "Malediction ward / Tome of Earth",
+          "Mage's book",
+          "Book of Darkness"
+        ],
+        "legs": [
+          "Ancestral robe bottom",
+          "Virtus robe bottom",
+          "Ahrim's robeskirt / Blue Moon tassets / Dagon'hai robe bottom / Bloodbark legs"
+        ],
+        "hands": [
+          "Confliction gauntlets",
+          "Tormented bracelet",
+          "Barrows gloves"
+        ],
+        "feet": [
+          "Avernic treads (max)",
+          "Eternal boots",
+          "Infinity boots / Aranea boots",
+          "Devout boots"
+        ],
+        "ring": [
+          "Magus ring",
+          "Seers ring (i)",
+          "Ring of suffering (ri)",
+          "Ring of the gods (i)"
+        ]
+      },
+      "specs": [
+        "Zorya's tome / Eldritch Nightmare staff"
+      ],
+      "aim": {
+        "MAGIC_DAMAGE": 3,
+        "MAGIC_ATTACK": 1
+      }
+    },
+    {
+      "group": "Kree'arra",
+      "name": "Ranged",
+      "category": "Bosses",
+      "slots": {
+        "head": [
+          "Justiciar faceguard",
+          "Verac's helm",
+          "Masori mask (f)",
+          "Armadyl helmet"
+        ],
+        "cape": [
+          "Dizana's quiver",
+          "Ava's assembler",
+          "Max cape",
+          "Ranging cape(t)"
+        ],
+        "neck": [
+          "Amulet of fury",
+          "Necklace of rupture",
+          "Necklace of anguish",
+          "Dragonbone necklace / Bonecrusher necklace",
+          "Amulet of glory"
+        ],
+        "ammo": [
+          "Diamond ascension bolts (e)",
+          "Diamond dragon bolts (e)",
+          "Diamond bolts (e)",
+          "Ruby bolts (e)"
+        ],
+        "weapon": [
+          "Ascension crossbows",
+          "Zaryte crossbow",
+          "Armadyl crossbow",
+          "Dragon hunter crossbow",
+          "Dragon crossbow"
+        ],
+        "body": [
+          "Masori body (f)",
+          "Armadyl chestplate",
+          "Karil's leathertop",
+          "Armadyl d'hide body / Zamorak d'hide body"
+        ],
+        "shield": [
+          "Elysian spirit shield",
+          "Dragonfire ward",
+          "Twisted buckler",
+          "Crystal shield",
+          "Odium ward"
+        ],
+        "legs": [
+          "Masori chaps (f)",
+          "Armadyl chainskirt",
+          "Karil's leatherskirt",
+          "Verac's plateskirt",
+          "Armadyl chaps / Zamorak chaps"
+        ],
+        "hands": [
+          "Zaryte vambraces",
+          "Barrows gloves",
+          "Armadyl bracers / Zamorak bracers"
+        ],
+        "feet": [
+          "Avernic treads (max)",
+          "Armadyl d'hide boots",
+          "Pegasian boots",
+          "Echo boots"
+        ],
+        "ring": [
+          "Ring of suffering (ri)",
+          "Venator ring"
+        ]
+      },
+      "specs": [
+        "Zaryte crossbow",
+        "Armadyl crossbow"
+      ],
+      "aim": {
+        "RANGED_STRENGTH": 3,
+        "RANGED_ATTACK": 1
+      }
+    },
+    {
+      "group": "Kree'arra",
+      "name": "Magic",
+      "category": "Bosses",
+      "slots": {
+        "head": [
+          "Ancestral hat",
+          "Virtus mask"
+        ],
+        "cape": [
+          "Imbued Zamorak cape"
+        ],
+        "neck": [
+          "Occult necklace"
+        ],
+        "ammo": [
+          "Rada's blessing 4",
+          "Honourable blessing / Rada's blessing 3 / Rada's blessing 2"
+        ],
+        "weapon": [
+          "Tumeken's shadow"
+        ],
+        "body": [
+          "Ancestral robe top",
+          "Virtus robe top"
+        ],
+        "legs": [
+          "Ancestral robe bottom",
+          "Virtus robe bottom"
+        ],
+        "hands": [
+          "Confliction gauntlets",
+          "Tormented bracelet"
+        ],
+        "feet": [
+          "Avernic treads (max)",
+          "Eternal boots"
+        ],
+        "ring": [
+          "Magus ring",
+          "Ring of suffering (ri)",
+          "Seers ring (i)"
+        ]
+      },
+      "specs": [
+        "Zorya's tome / Eldritch Nightmare staff"
+      ],
+      "aim": {
+        "MAGIC_DAMAGE": 3,
+        "MAGIC_ATTACK": 1
+      }
+    },
+    {
+      "group": "Kree'arra",
+      "name": "Melee",
+      "category": "Bosses",
+      "slots": {
+        "head": [
+          "Torva full helm",
+          "Oathplate helm",
+          "Neitiznot faceguard"
+        ],
+        "cape": [
+          "Infernal cape",
+          "Fire cape"
+        ],
+        "neck": [
+          "Amulet of rancour",
+          "Amulet of torture",
+          "Amulet of blood fury"
+        ],
+        "ammo": [
+          "Rada's blessing 4",
+          "Unholy blessing / Honourable blessing"
+        ],
+        "weapon": [
+          "Noxious halberd"
+        ],
+        "body": [
+          "Torva platebody",
+          "Oathplate chest",
+          "Bandos chestplate",
+          "Blood Moon chestplate"
+        ],
+        "legs": [
+          "Torva platelegs",
+          "Oathplate legs",
+          "Bandos tassets",
+          "Blood Moon tassets"
+        ],
+        "hands": [
+          "Ferocious gloves",
+          "Barrows gloves"
+        ],
+        "feet": [
+          "Avernic treads (max)",
+          "Primordial boots",
+          "Aranea boots / Dragon boots"
+        ],
+        "ring": [
+          "Lightbearer",
+          "Ultor ring",
+          "Berserker ring (i)",
+          "Ring of suffering (ri)"
+        ]
+      },
+      "specs": [
+        "Soulflame horn"
+      ],
+      "aim": {
+        "STRENGTH": 3,
+        "SLASH_ATTACK": 1,
+        "STAB_ATTACK": 1,
+        "CRUSH_ATTACK": 1
+      }
+    },
+    {
+      "group": "Commander Zilyana",
+      "name": "Ranged",
+      "category": "Bosses",
+      "slots": {
+        "head": [
+          "Masori mask (f)",
+          "Crystal helm",
+          "Justiciar faceguard",
+          "Karil's coif / Saradomin coif",
+          "Helm of Neitiznot"
+        ],
+        "cape": [
+          "Dizana's quiver",
+          "Ava's assembler",
+          "Max cape / Ranging cape(t)"
+        ],
+        "neck": [
+          "Necklace of rupture",
+          "Necklace of anguish",
+          "Amulet of fury"
+        ],
+        "ammo": [
+          "Seeking dragon arrow / Diamond ascension bolts (e)",
+          "Diamond dragon bolts (e)",
+          "Moonlight antler bolts",
+          "Holy blessing",
+          "Seeking amethyst arrow",
+          "Diamond bolts (e)",
+          "Sunlight antler bolts"
+        ],
+        "weapon": [
+          "Twisted bow",
+          "Ascension crossbows",
+          "Bow of Faerdhinen",
+          "Zaryte crossbow",
+          "Hunters' sunlight crossbow",
+          "Armadyl crossbow",
+          "Dragon hunter crossbow",
+          "Dragon crossbow",
+          "Rune crossbow"
+        ],
+        "body": [
+          "Masori body (f)",
+          "Crystal body",
+          "Saradomin d'hide body / Zamorak d'hide body",
+          "Karil's leathertop",
+          "Black d'hide body"
+        ],
+        "shield": [
+          "Twisted buckler",
+          "Dragonfire ward",
+          "Odium ward",
+          "Crystal shield"
+        ],
+        "legs": [
+          "Masori chaps (f)",
+          "Crystal legs",
+          "Saradomin chaps / Zamorak chaps",
+          "Karil's leatherskirt",
+          "Black d'hide chaps"
+        ],
+        "hands": [
+          "Zaryte vambraces",
+          "Barrows gloves",
+          "Saradomin bracers / Zamorak bracers"
+        ],
+        "feet": [
+          "Avernic treads (max)",
+          "Pegasian boots / Saradomin d'hide boots / Zamorak d'hide boots"
+        ],
+        "ring": [
+          "Venator ring",
+          "Ring of suffering (ri)",
+          "Ring of the gods (i)",
+          "Explorer's ring 4 / Ring of endurance"
+        ]
+      },
+      "specs": [
+        "Toxic blowpipe",
+        "Zaryte crossbow",
+        "Armadyl crossbow / Tonalztics of Ralos"
+      ],
+      "aim": {
+        "RANGED_STRENGTH": 3,
+        "RANGED_ATTACK": 1
+      }
+    },
+    {
+      "group": "Commander Zilyana",
+      "name": "Magic",
+      "category": "Bosses",
+      "slots": {
+        "head": [
+          "Ancestral hat",
+          "Virtus mask"
+        ],
+        "cape": [
+          "Imbued Saradomin cape",
+          "Max cape"
+        ],
+        "neck": [
+          "Occult necklace"
+        ],
+        "ammo": [
+          "Unholy blessing"
+        ],
+        "weapon": [
+          "Tumeken's shadow",
+          "Eye of Ayak"
+        ],
+        "body": [
+          "Ancestral robe top",
+          "Virtus robe top"
+        ],
+        "shield": [
+          "Elidinis' ward (f)",
+          "Arcane spirit shield / Elidinis' ward",
+          "Ancient wyvern shield / Mage's book / Malediction ward"
+        ],
+        "legs": [
+          "Ancestral robe bottom",
+          "Virtus robe bottom"
+        ],
+        "hands": [
+          "Confliction gauntlets",
+          "Tormented bracelet"
+        ],
+        "feet": [
+          "Avernic treads (max)",
+          "Eternal boots",
+          "Infinity boots / Aranea boots"
+        ],
+        "ring": [
+          "Magus ring",
+          "Lightbearer"
+        ]
+      },
+      "specs": [
+        "Zorya's tome / Eldritch Nightmare staff",
+        "Eye of Ayak / Accursed sceptre"
+      ],
+      "aim": {
+        "MAGIC_DAMAGE": 3,
+        "MAGIC_ATTACK": 1
+      }
+    },
+    {
+      "group": "K'ril Tsutsaroth",
+      "name": "Melee",
+      "category": "Bosses",
+      "slots": {
+        "head": [
+          "Torva full helm",
+          "Neitiznot faceguard",
+          "Serpentine helm",
+          "Helm of Neitiznot"
+        ],
+        "cape": [
+          "Infernal cape",
+          "Fire cape",
+          "Max cape / Hitpoints cape"
+        ],
+        "neck": [
+          "Amulet of rancour",
+          "Amulet of torture",
+          "Amulet of blood fury",
+          "Amulet of fury",
+          "Amulet of glory"
+        ],
+        "ammo": [
+          "Unholy blessing"
+        ],
+        "weapon": [
+          "Emberlight",
+          "Arclight",
+          "Osmumten's fang",
+          "Ghrazi rapier",
+          "Abyssal tentacle"
+        ],
+        "body": [
+          "Torva platebody",
+          "Bandos chestplate / Fighter torso",
+          "Guthan's platebody",
+          "Karil's leathertop",
+          "Blessed body"
+        ],
+        "shield": [
+          "Avernic defender",
+          "Dragon defender",
+          "Rune defender",
+          "Dragonfire shield",
+          "Elysian spirit shield"
+        ],
+        "legs": [
+          "Torva platelegs",
+          "Bandos tassets",
+          "Verac's plateskirt / Guthan's chainskirt",
+          "Obsidian platelegs"
+        ],
+        "hands": [
+          "Ferocious gloves",
+          "Barrows gloves",
+          "Rune gloves",
+          "Regen bracelet"
+        ],
+        "feet": [
+          "Avernic treads (max)",
+          "Primordial boots",
+          "Dragon boots",
+          "Guardian boots",
+          "Rune boots"
+        ],
+        "ring": [
+          "Bellator ring",
+          "Ultor ring",
+          "Berserker ring (i)",
+          "Brimstone ring"
+        ]
+      },
+      "specs": [
+        "Voidwaker",
+        "Dragon claws",
+        "Elder maul",
+        "Emberlight / Arclight",
+        "Bandos godsword"
+      ],
+      "aim": {
+        "STRENGTH": 3,
+        "SLASH_ATTACK": 1,
+        "STAB_ATTACK": 1,
+        "CRUSH_ATTACK": 1
+      }
+    },
+    {
+      "group": "K'ril Tsutsaroth",
+      "name": "Ranged",
+      "category": "Bosses",
+      "slots": {
+        "head": [
+          "Masori mask (f)",
+          "Armadyl helmet",
+          "Crystal helm"
+        ],
+        "cape": [
+          "Dizana's quiver",
+          "Ava's assembler",
+          "Max cape",
+          "Ava's accumulator",
+          "Ranging cape"
+        ],
+        "neck": [
+          "Necklace of rupture",
+          "Necklace of anguish",
+          "Amulet of fury",
+          "Amulet of glory"
+        ],
+        "ammo": [
+          "Seeking dragon arrow",
+          "Seeking amethyst arrow",
+          "Dragon arrow",
+          "Amethyst arrow",
+          "Unholy blessing"
+        ],
+        "weapon": [
+          "Scorching bow",
+          "Twisted bow",
+          "Bow of Faerdhinen"
+        ],
+        "body": [
+          "Masori body (f)",
+          "Armadyl chestplate",
+          "Crystal body",
+          "Karil's leathertop / Hueycoatl hide body",
+          "Eclipse Moon chestplate / Blessed body"
+        ],
+        "legs": [
+          "Masori chaps (f)",
+          "Armadyl chainskirt",
+          "Crystal legs",
+          "Karil's leatherskirt / Hueycoatl hide chaps",
+          "Eclipse Moon tassets / Blessed chaps"
+        ],
+        "hands": [
+          "Zaryte vambraces",
+          "Barrows gloves",
+          "Zamorak bracers / Black spiky vambraces"
+        ],
+        "feet": [
+          "Avernic treads (max)",
+          "Pegasian boots",
+          "Echo boots",
+          "Ranger boots",
+          "Blessed boots"
+        ],
+        "ring": [
+          "Lightbearer",
+          "Venator ring",
+          "Archers ring (i)",
+          "Ring of suffering (ri)"
+        ]
+      },
+      "specs": [
+        "Scorching bow",
+        "Toxic blowpipe"
+      ],
+      "aim": {
+        "RANGED_STRENGTH": 3,
+        "RANGED_ATTACK": 1
+      }
+    },
+    {
+      "group": "K'ril Tsutsaroth",
+      "name": "Magic",
+      "category": "Bosses",
+      "slots": {
+        "head": [
+          "Ancestral hat",
+          "Virtus mask"
+        ],
+        "cape": [
+          "Imbued Zamorak cape",
+          "Max cape"
+        ],
+        "neck": [
+          "Occult necklace"
+        ],
+        "ammo": [
+          "Rada's blessing 4",
+          "Unholy blessing"
+        ],
+        "weapon": [
+          "Tumeken's shadow",
+          "Purging staff"
+        ],
+        "body": [
+          "Ancestral robe top",
+          "Virtus robe top",
+          "Ahrim's robetop / Bloodbark body"
+        ],
+        "shield": [
+          "Elidinis' ward (f)",
+          "Arcane spirit shield / Elidinis' ward",
+          "Ancient wyvern shield / Malediction ward / Mage's book"
+        ],
+        "legs": [
+          "Ancestral robe bottom",
+          "Virtus robe bottom",
+          "Ahrim's robeskirt / Bloodbark legs"
+        ],
+        "hands": [
+          "Confliction gauntlets",
+          "Tormented bracelet",
+          "Barrows gloves"
+        ],
+        "feet": [
+          "Avernic treads (max)",
+          "Eternal boots",
+          "Infinity boots / Aranea boots / Bloodbark boots"
+        ],
+        "ring": [
+          "Magus ring",
+          "Ring of suffering (ri)",
+          "Seers ring (i)"
+        ]
+      },
+      "specs": [
+        "Eldritch Nightmare staff / Zorya's tome"
+      ],
+      "aim": {
+        "MAGIC_DAMAGE": 3,
+        "MAGIC_ATTACK": 1
+      }
     }
   ]
 }

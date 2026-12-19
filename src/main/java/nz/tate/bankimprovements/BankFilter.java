@@ -136,6 +136,26 @@ final class BankFilter
 		boolean members;
 		boolean placeholder;
 		long price;
+		int highAlch;
+		int quantity;
+		// Items that are versions of one another (charges, ornament kits) share a group, and
+		// variants is how many of the group's items are in the bank (placeholders not counted).
+		int variantGroup;
+		int variants;
+		// Another place that can hold the item (see Storage), or null.
+		Storage.Place storedAt;
+
+		/** GE price of the whole stack. */
+		long stackValue()
+		{
+			return price * quantity;
+		}
+
+		/** High alch value minus the GE price; only meaningful for items with a GE price. */
+		long alchMargin()
+		{
+			return highAlch - price;
+		}
 	}
 
 	final Set<Integer> slots = new HashSet<>();
@@ -149,11 +169,42 @@ final class BankFilter
 	boolean hidePlaceholders;
 	boolean freeToPlayOnly;
 	int priceStep;
+	// Items whose high alch value is more than their GE price, best margin first.
+	boolean alchOverGe;
+	// With alchOverGe: take a nature rune's GE price off the margin, so it's the real profit.
+	boolean countNatureRune;
+	long natureRunePrice;
+	// Not a filter: tints every item by whether it can be sold on the GE.
+	boolean geHighlight;
+	// Most valuable stacks first, value drawn on each item.
+	boolean byValue;
+	// Only items with another version in the bank, versions next to each other.
+	boolean duplicates;
+	// Only items that could be kept outside the bank, grouped by where.
+	boolean storeElsewhere;
 
 	boolean active()
 	{
 		return !slots.isEmpty() || hasStats() || trade != Trade.ANY || hands != Hands.ANY
-			|| stackableOnly || hidePlaceholders || freeToPlayOnly || priceStep > 0;
+			|| stackableOnly || hidePlaceholders || freeToPlayOnly || priceStep > 0 || alchOverGe || byValue || duplicates || storeElsewhere;
+	}
+
+	/** Whether items are re-ordered: by picked stats, or by alch margin. */
+	boolean sorts()
+	{
+		return hasStats() || alchOverGe || byValue || duplicates || storeElsewhere;
+	}
+
+	/** Whether a value is drawn on each item. */
+	boolean hasLabels()
+	{
+		return hasStats() || alchOverGe || byValue || storeElsewhere;
+	}
+
+	/** High alch value minus the GE price, and minus a nature rune when that's counted. */
+	long alchProfit(Info info)
+	{
+		return info.alchMargin() - (countNatureRune ? natureRunePrice : 0);
 	}
 
 	void clear()
@@ -167,6 +218,12 @@ final class BankFilter
 		hidePlaceholders = false;
 		freeToPlayOnly = false;
 		priceStep = 0;
+		alchOverGe = false;
+		countNatureRune = false;
+		geHighlight = false;
+		byValue = false;
+		duplicates = false;
+		storeElsewhere = false;
 	}
 
 	boolean matches(Info info)
@@ -195,6 +252,19 @@ final class BankFilter
 		{
 			return false;
 		}
+		// Untradeable items have no GE price, so they never count as worth alching.
+		if (alchOverGe && !(info.tradeable && info.price > 0 && alchProfit(info) > 0))
+		{
+			return false;
+		}
+		if (duplicates && (info.placeholder || info.variants < 2))
+		{
+			return false;
+		}
+		if (storeElsewhere && (info.placeholder || info.storedAt == null))
+		{
+			return false;
+		}
 		return info.price >= PRICE_STEPS[priceStep];
 	}
 
@@ -203,11 +273,52 @@ final class BankFilter
 	{
 		if (!hasStats())
 		{
-			return (a, b) -> 0;
+			// One sort at a time: alch profit, then stack value; duplicates keep each item's
+			// versions together under either, and store elsewhere groups items by place.
+			Comparator<Info> order = (a, b) -> 0;
+			if (alchOverGe)
+			{
+				order = Comparator.comparingLong(this::alchProfit).reversed();
+			}
+			else if (byValue)
+			{
+				order = Comparator.comparingLong(Info::stackValue).reversed();
+			}
+			if (duplicates)
+			{
+				order = Comparator.<Info>comparingInt(i -> i.variantGroup).thenComparing(order);
+			}
+			if (storeElsewhere)
+			{
+				order = Comparator.<Info, String>comparing(i -> i.storedAt == null ? "" : i.storedAt.name).thenComparing(order);
+			}
+			return order;
 		}
 		// Equal totals: the item with more bonuses overall, so a slot nothing scores in still
 		// gets its most useful item (usually the best defence).
 		return Comparator.comparingDouble(this::score).thenComparingDouble(BankFilter::allRound).reversed();
+	}
+
+	/** 950, 12.3k, 4.5m: short enough to fit under an item. Rounded down, so it never overstates. */
+	static String shortNumber(long n)
+	{
+		if (Math.abs(n) >= 10_000_000)
+		{
+			return n / 1_000_000 + "m";
+		}
+		if (Math.abs(n) >= 1_000_000)
+		{
+			return n / 100_000 / 10.0 + "m";
+		}
+		if (Math.abs(n) >= 100_000)
+		{
+			return n / 1000 + "k";
+		}
+		if (Math.abs(n) >= 1000)
+		{
+			return n / 100 / 10.0 + "k";
+		}
+		return Long.toString(n);
 	}
 
 	/** Every bonus added together: the tiebreaker between items with the same weighted total. */
@@ -273,6 +384,18 @@ final class BankFilter
 	/** What to draw on an item: the stat's own value when one is picked, else the total. */
 	String label(Info info)
 	{
+		if (!hasStats())
+		{
+			if (alchOverGe)
+			{
+				return "+" + shortNumber(alchProfit(info));
+			}
+			if (storeElsewhere && !byValue)
+			{
+				return info.storedAt == null ? null : info.storedAt.shortName;
+			}
+			return byValue && info.price > 0 ? shortNumber(info.stackValue()) : null;
+		}
 		if (weights.size() == 1)
 		{
 			Stat stat = weights.keySet().iterator().next();

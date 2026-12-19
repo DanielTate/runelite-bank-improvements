@@ -182,4 +182,38 @@ public class SetupsTest
 		assertEquals(Arrays.asList("weapon=Twisted bow"), picks(r));
 		assertFalse("shield isn't missing, it's not wanted", r.missing.contains("shield"));
 	}
+
+	@Test
+	public void everyBossHasItsSetups()
+	{
+		Map<String, List<String>> styles = Setups.load(new Gson()).setups.stream()
+			.filter(s -> "Bosses".equals(s.category))
+			.collect(Collectors.groupingBy(s -> s.group, Collectors.mapping(s -> s.name, Collectors.toList())));
+		assertEquals(List.of("Ranged", "Melee"), styles.get("Vorkath"));
+		assertEquals(3, styles.get("Zulrah").size());
+		assertEquals(3, styles.get("General Graardor").size());
+		assertEquals(3, styles.get("Kree'arra").size());
+		assertEquals(2, styles.get("Commander Zilyana").size());
+		assertEquals(3, styles.get("K'ril Tsutsaroth").size());
+		for (Setups.Setup s : Setups.load(new Gson()).setups)
+		{
+			assertTrue(s.title() + " has a weapon", s.slots.containsKey("weapon"));
+		}
+	}
+
+	@Test
+	public void cheapestUpgradeBeatsWhatYouOwn()
+	{
+		List<String> wanted = List.of("Twisted bow", "Bow of faerdhinen", "Toxic blowpipe", "Magic shortbow");
+		Map<String, Long> prices = Map.of("Twisted bow", 1_000_000_000L, "Toxic blowpipe", 3_000_000L, "Magic shortbow", 1_000L);
+		java.util.function.ToLongFunction<String> price = n -> prices.getOrDefault(n, 0L);
+		Setups.Upgrade u = Setups.cheapestUpgrade(wanted, "Magic shortbow", price);
+		assertEquals("Toxic blowpipe", u.name);
+		assertEquals(3_000_000L, u.price);
+		// Untradeable (no price) entries are skipped, and nothing beats the best.
+		assertEquals("Twisted bow", Setups.cheapestUpgrade(wanted, "Toxic blowpipe", price).name);
+		assertEquals(null, Setups.cheapestUpgrade(wanted, "Twisted bow", price));
+		// Owning nothing listed: the cheapest of all.
+		assertEquals("Magic shortbow", Setups.cheapestUpgrade(wanted, null, price).name);
+	}
 }

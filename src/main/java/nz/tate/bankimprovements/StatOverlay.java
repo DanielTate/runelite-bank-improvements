@@ -12,6 +12,10 @@ import net.runelite.client.ui.overlay.WidgetItemOverlay;
 class StatOverlay extends WidgetItemOverlay
 {
 	private static final Color VALUE = new Color(0x00ff80);
+	private static final Color SELLABLE = new Color(60, 200, 60, 200);
+	private static final Color SELLABLE_FILL = new Color(60, 200, 60, 45);
+	private static final Color UNSELLABLE = new Color(220, 60, 60, 200);
+	private static final Color UNSELLABLE_FILL = new Color(220, 60, 60, 45);
 
 	private final BankImprovementsPlugin plugin;
 
@@ -25,6 +29,15 @@ class StatOverlay extends WidgetItemOverlay
 	@Override
 	public void renderItemOverlay(Graphics2D g, int itemId, WidgetItem item)
 	{
+		Boolean sellable = plugin.geSellable(item.getWidget());
+		if (sellable != null)
+		{
+			Rectangle b = item.getCanvasBounds();
+			g.setColor(sellable ? SELLABLE_FILL : UNSELLABLE_FILL);
+			g.fillRect(b.x, b.y, b.width, b.height);
+			g.setColor(sellable ? SELLABLE : UNSELLABLE);
+			g.drawRect(b.x, b.y, b.width - 1, b.height - 1);
+		}
 		String label = plugin.statLabel(item.getWidget());
 		if (label == null)
 		{

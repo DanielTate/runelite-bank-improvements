@@ -53,16 +53,16 @@ Launcher first).
      to whichever tab holds that item, sleeps while the item is out of the bank (a placeholder
      keeps it), and doesn't follow the items into "untabbed" if their tab is deleted.
      Config key `bankimprovements.blankLayouts`, entries `key:code`, code = (row+1)*64+col
-     for a cell, col for a column. Old keys from earlier versions are removed on start.
+     for a cell, col for a column.
    - An item's tab comes from its slot (item widget index = bank slot): tab 1's items first,
      then tab 2's... (counts in varbits BANK_TAB_1..9), untabbed last. Never from the order
      sections are drawn in (that was off by one).
    - No blanks in search results or in "view all" without separators (tabs run together).
    - Look: faint outline in the bank's line colour (0x3e3a30). While dragging an item, the
      blank under the cursor gets a soft light fill (white, opacity 200) as a drop-zone cue.
-   - Debugging: every blank action, item drag and drop is logged with a `[BANKDBG]` prefix
-     (grid before, wanted index, aimed slot, then RESULT OK/WRONG + grid after). `::clearblanks`
-     in chat clears every blank.
+   - Debugging: every blank action, item drag and drop is logged at debug level (RuneLite
+     started with --debug) with a `[BANKDBG]` prefix (grid before, wanted index, aimed slot,
+     then RESULT OK/WRONG + grid after). The `::clearblanks` dev command was removed for 1.0.
 4. **Filter window.** *First version built (equipment slots).* A filter button at the top of the bank, next to the
    spanner (settings) icon. It opens a new draggable window in the same style as game
    windows like the bank. Inside are toggle icons, like the equipment-slot icons in the
@@ -102,6 +102,15 @@ Launcher first).
    - Best per slot fills every slot (Dan: no legs suggested for crush + str): gear without
      the picked stats still competes if its total isn't negative; equal totals fall back to
      all bonuses added together, so the best defensive piece wins.
+   - GE / alch (Dan, 2026-12-19). *Built.*
+     - "GE highlight" option: tints every bank item green (can be sold on the GE) or red
+       (can't). Not a filter, so nothing moves; it also works inside Bank Tags layouts.
+       Off when the window closes, like the filters.
+     - "Alch > GE" option: only items whose high alch value is more than their GE price,
+       biggest margin first, margin drawn on each item ("+1.3k", rounded down). The
+       nature rune isn't counted. Untradeable items have no GE price, so they never show.
+     - Tradeable vs untradeable was already the "Any trade" cycle button. In the game data
+       "tradeable" is the same flag as "can be sold on the GE" (ItemComposition.isTradeable).
    - Other filters that RuneLite data supports: weight (negative-weight gear), tradeable /
      untradeable, GE or HA value above an amount, two-handed / one-handed, attack speed,
      hide placeholders, stackable.
@@ -169,21 +178,59 @@ Launcher first).
 
 7. **Setups tab that scales** (Dan, 2026-12-14: one button per raid style won't fit once
    bosses and monsters are added). *Built: category tabs, activity list (wheel scroll,
-   recent first), fixed style rows. Search box and pinning not built yet.*
+   recent first), fixed style rows, search box and pinning (2026-12-19).*
    - Split "what" from "style": pick the activity from a list, then the style from a fixed
      row (Main: Melee / Ranged / Magic; Switch to: Melee / Ranged / Magic; N-way). The style
      rows never grow, however many activities there are.
-   - Category sub-tabs: Raids / Bosses / Monsters (Monsters once monster search exists).
+   - Category sub-tabs: Raids / Bosses. A Monsters tab comes back once monster search exists
+     (hidden for 1.0 rather than showing "coming soon").
    - Activity list: a scrollable list (mouse wheel, game-style scrollbar), ~8 rows visible.
      Pinned/recent activities at the top (right-click Pin; last 3 used).
    - Search box over the list, typing filters with the fuzzy matcher ("vork" finds
      Vorkath). Keys are captured only while the box is focused, so chat isn't affected.
+     Built: searches every category (the row shows its category), best first; initials
+     match too ("cox", "tob", "toa"). Click the box to type; Enter picks the top match,
+     Escape clears then lets go, clicking anywhere else lets go.
+   - Pinning built: right-click an activity -> Select / Pin (or Unpin) / Cancel. Pinned
+     rows come first in their category, then recent, then A-Z. Pins are saved
+     (config key `pinnedActivities`, names joined by `|`); recents are not.
    - Alternative: a single dropdown. Compact, but slow to browse with 50+ bosses, so better
      as a later "compact mode" than the main control.
 
+8. **Next batch** (Dan picked from Claude's suggestions, 2026-12-19). *Built, not tried in game yet.*
+   - **Boss setups**: Vorkath (ranged, melee), Zulrah (3 styles), Graardor, Kree'arra and
+     K'ril (3 styles each), Zilyana (ranged, magic: her page has no melee table) in the
+     Setups tab's Bosses category. Made from the wiki's strategy pages by
+     `tools/boss_setups.py` into `setups.json`.
+   - **Bank value view**: Filters > "By value" sorts by stack value (GE price x quantity),
+     value drawn on items.
+   - **Alch profit after the nature rune**: the Alch button cycles off > "Alch > GE" >
+     "Alch - nature" (takes off a nature rune's GE price) > off.
+   - **Dead weight**: Filters > "Elsewhere" shows only items another place can hold, grouped
+     by place, with a short place name on each (Tools, Vault, Chest, Armour, Capes, Robes,
+     Toys, Pets, Sepul.). Lists from the wiki: tool leprechaun, seed vault, POH treasure
+     chest, armour case, cape rack, magic wardrobe, toy box, menagerie pets, Sepulchre
+     stranger; made by `tools/storage_items.py` into `storage.json`. Left out: STASH units
+     (they hold everyday gear), fossil storage and fancy dress box (no usable item list),
+     and "nothing uses it any more" (the game data can't tell). Some POH spots only take a
+     whole set; the tooltip says so.
+   - **Save as tag tab**: a "Save as tag" button on both tabs asks for a name in the chatbox
+     (default the setup's name, or "filtered"), tags the items shown and adds the tab, using
+     Bank Tags' own TagManager and TabManager. A name already in use is refused, never merged.
+   - **Duplicate finder**: Filters > "Duplicates": items with another version in the bank
+     (RuneLite's item variation groups: charges, ornament kits), side by side.
+   - **Missing items**: a setup's notes now end with "Cheapest upgrades on the GE": per slot,
+     the cheapest priced item listed above what you own.
+   - Found on the way: filter results started at the column of their leftmost item, not the
+     bank's first column. Fixed (they now always start at the left).
+
 ## How the wide bank works
 
-- Config "Extra columns" (default 4, so 12 columns). Capped so the bank never grows wider than
+- Config "Wide bank" toggle, off by default (Dan, 2026-12-19): the bank stays vanilla width
+  until it's turned on with the switch in the plugin's own sidebar panel (grid icon;
+  `BankImprovementsPanel`, styled with `PanelStyle` as in the other plugins). The same
+  setting is in the config panel and the two stay in step.
+- Config "Extra columns" (default 4, so 12 columns), used while "Wide bank" is on. Capped so the bank never grows wider than
   the game view.
 - Widens the bank's fixed-width widgets (frame, title, tab bar, item area). Everything else
   stretches or is anchored, per the cache layout of interface 12.
@@ -205,7 +252,24 @@ Launcher first).
 
 ## To check / open questions
 
-- Clash with RuneLite's own Bank Tags layouts (they lay items out themselves).
+- Bank Tags / Bank Tag Layouts (fixed 2026-12-19, `TagView`; tested against a simulated
+  bank in `BankTagsScenarioTest`, not yet in game). Before: our re-flow ran after every
+  build and closed the gaps of a core Bank Tags layout; the hub plugin's layouts sat in 8
+  columns with our blanks over them. Now, read from `BankTagsService` (@PluginDependency on
+  BankTagsPlugin, which only provides the service; Bank Tags can stay off):
+  - Core layout open, the list of tag tabs, or any tag tab while the hub "Bank Tag Layouts"
+    plugin is on: hands off. Nothing moved, hidden or added; filters and stat sorting
+    pause (window title says "(paused)"); the bank keeps its width.
+  - A tag tab with no layout (hub plugin off, or an Inventory Setups tag): items flow into
+    the wide bank, but no blanks and no "Add blank".
+  - Fuzzy search leaves the bank's search callback alone while a tag is open.
+  - Bank Tags keeps its tag icons in spare children at the end of the item area and can
+    reuse one of our blank widgets for an icon. Our widgets are hidden before each build;
+    any that are showing after it have been taken, so they're handed over (made a plain
+    graphic) and forgotten.
+  - Found while testing: remembered positions (layoutMemory) could be mistaken in a new
+    view where the bank draws an item exactly where we last put it; they're now dropped
+    whenever the view changes (title, tag, tab, tab sizes, items drawn).
 - Equipment pane (worn items view) and the potion store inside the bank.
 - Fixed mode: the view is too narrow to widen much, so it mostly stays vanilla.
 
