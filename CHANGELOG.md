@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1
+
+- **Move blanks**: select blanks (click, shift-click for a rectangle, or right-click for a
+  chunk or a row) and drag them anywhere, or drag a blank column. The cells they'd land in
+  light up while you drag, red if they won't fit. **Remove selected** clears them in one go.
+- **Add blank in any direction**: before, after, a row above or below, a column before or
+  after, or a block.
+- **Wide bank**: the bottom buttons are spread evenly, and Quest Helper's bank button no
+  longer sits on the title.
+
 ## 1.0
 
 The first release.

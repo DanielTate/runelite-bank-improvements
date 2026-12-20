@@ -224,6 +224,38 @@ Launcher first).
    - Found on the way: filter results started at the column of their leftmost item, not the
      bank's first column. Fixed (they now always start at the left).
 
+9. **Move many at once** (Dan, 2026-12-20). *Blanks built, not tried in game yet. Item groups not built.*
+   - Select blanks: left-click a blank selects or deselects it (filled orange). Right-click has
+     "Select chunk" (every blank joined to it side by side or above and below), "Select row",
+     "Deselect all" and "Remove selected". Shift-click selects every blank in the rectangle
+     from the last blank clicked (custom select). One tab at a time; it's cleared when the bank closes or a blank is
+     removed.
+   - Drag a selected blank and the whole selection moves, keeping its shape. Drag any other
+     blank and only that one moves. A blank column's blank drags the whole column.
+   - While dragging, the cells it would land in are filled: light when it fits, red when it
+     doesn't (off the grid, onto a blank column, or past the tab's last row in "view all").
+     The drop goes to the cell under the mouse, so it can land past the last item too.
+   - Item groups (select items, drag them away, leave blanks behind): not built. The game
+     moves one item per drag, so moving a group with one drag would send several game actions
+     for one input. That breaks Jagex's rules for third-party clients (one action per input),
+     not just the plugin hub's. A version that stays within them: select the items, then the
+     plugin highlights each item and where it goes, and you drag them one by one.
+
+   - Add blank in any direction (Dan, 2026-12-20): right-click an item > Add blank > Before,
+     After, Row above, Row below, Column before, Column after, Block. Listed side by side, as
+     the game's menus only go one level deep.
+
+10. **Wide mode tidy-ups** (Dan, 2026-12-20). *Built, not tried in game yet.*
+    - Quest Helper's bank button sits on the bank's title in wide mode. Quest Helper places it
+      at a fixed x = 408, y = 5 in `Bankmain.UNIVERSE` (25 by 25, a background graphic named
+      "quest-helper" plus a quest icon 3 px in). In wide mode both move right by the extra
+      width, so they keep their place next to the close button. Checked every frame, since
+      Quest Helper can place them again after the bank is built.
+    - The bottom bar's four groups (split by the lines `BOTTOM_LINE4`, `BOTTOM_LINE6` and
+      `DEPOSIT_LINE`) are spread with equal space between them: the first stays put, the last
+      ends as far from the right edge as the first is from the left, and each line sits in the
+      middle of its gap. The bank's own positions are put back when wide mode is off.
+
 ## How the wide bank works
 
 - Config "Wide bank" toggle, off by default (Dan, 2026-12-19): the bank stays vanilla width

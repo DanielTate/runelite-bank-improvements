@@ -18,6 +18,7 @@ import net.runelite.api.Client;
 import net.runelite.api.Item;
 import net.runelite.api.ItemComposition;
 import net.runelite.api.ItemContainer;
+import net.runelite.api.KeyCode;
 import net.runelite.api.Menu;
 import net.runelite.api.MenuAction;
 import net.runelite.api.MenuEntry;
@@ -34,12 +35,14 @@ import net.runelite.api.events.WidgetClosed;
 import net.runelite.api.events.WidgetDrag;
 import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.gameval.InventoryID;
+import net.runelite.api.gameval.SpriteID;
 import net.runelite.api.gameval.VarClientID;
 import net.runelite.api.gameval.VarbitID;
 import net.runelite.api.widgets.ItemQuantityMode;
 import net.runelite.api.widgets.JavaScriptCallback;
 import net.runelite.api.widgets.Widget;
 import net.runelite.api.widgets.WidgetConfig;
+import net.runelite.api.widgets.WidgetPositionMode;
 import net.runelite.api.widgets.WidgetSizeMode;
 import net.runelite.api.widgets.WidgetType;
 import net.runelite.client.callback.ClientThread;
@@ -108,6 +111,21 @@ public class BankImprovementsPlugin extends Plugin
 	private boolean rootPinned;
 	private final List<Widget> hiddenForSearch = new ArrayList<>();
 	private static final int BLANK_OUTLINE = 0x3e3a30;
+	// A selected blank: filled in the game's orange, see-through.
+	private static final int SELECTED_FILL = 0xff981f;
+	private static final int SELECTED_OPACITY = 150;
+	private static final int ITEM_WIDTH = 36;
+	private static final int ITEM_HEIGHT = 32;
+	// A blank cell's menu, by op (action index + 1).
+	private static final int OP_SELECT = 1;
+	private static final int OP_SELECT_CHUNK = 2;
+	private static final int OP_SELECT_ROW = 3;
+	private static final int OP_REMOVE = 4;
+	private static final int OP_REMOVE_ROW = 5;
+	private static final int OP_REMOVE_COLUMN = 6;
+	private static final int OP_DESELECT_ALL = 7;
+	private static final int OP_REMOVE_SELECTED = 8;
+	private static final int BLANK_ACTIONS = 8;
 	// Old saves marked "swap" blanks with this bit; swapping is gone, so it's only stripped.
 	private static final int SWAP_FLAG = 1 << 20;
 
@@ -144,6 +162,10 @@ public class BankImprovementsPlugin extends Plugin
 		final Set<Integer> cells;
 		final Set<Integer> swapCells;
 		final List<Integer> slots = new ArrayList<>();
+		// Where the section's grid is drawn in the item container, and how many rows it has.
+		int x;
+		int top;
+		int rows;
 
 		Section(int tab, boolean editable, Set<Integer> columns, Set<Integer> cells, Set<Integer> swapCells)
 		{
@@ -359,6 +381,13 @@ public class BankImprovementsPlugin extends Plugin
 			}
 			blankWidgets.clear();
 			blankRefs.clear();
+			for (Widget zone : zoneWidgets)
+			{
+				zone.setHidden(true);
+			}
+			zoneWidgets.clear();
+			zonesShowing = false;
+			clearSelection();
 		});
 	}
 
@@ -382,6 +411,10 @@ public class BankImprovementsPlugin extends Plugin
 			// The bank's widgets are gone: forget the ghosts so no tooltip shows for them.
 			ghostWidgets.clear();
 			ghostTips.clear();
+			zoneWidgets.clear();
+			zonesShowing = false;
+			questHelperX.clear();
+			clearSelection();
 		}
 	}
 
@@ -466,6 +499,7 @@ public class BankImprovementsPlugin extends Plugin
 			}
 		}
 		originalWidths.clear();
+		bottomOriginals.clear();
 
 		for (Widget w : hiddenForSearch)
 		{
@@ -500,6 +534,11 @@ public class BankImprovementsPlugin extends Plugin
 			{
 				w.setHidden(true);
 			}
+			for (Widget w : zoneWidgets)
+			{
+				w.setHidden(true);
+			}
+			zonesShowing = false;
 			hiddenForBuild = true;
 		}
 	}
@@ -544,6 +583,9 @@ public class BankImprovementsPlugin extends Plugin
 		setWidth(items, ITEMS_WIDTH + extra);
 		Widget top = widenContainers(universe, UNIVERSE_WIDTH + extra);
 		revalidateTree(top);
+		extraWidth = extra;
+		spreadBottom(extra);
+		placeQuestHelper();
 		filterWindow.setBankOpen(true);
 		placeFilterButton();
 		log.debug("Bank widened by {} columns: universe {}px, chain {}", extraColumns, universe.getWidth(), describeChain(universe));
@@ -551,6 +593,185 @@ public class BankImprovementsPlugin extends Plugin
 		if (relayout)
 		{
 			layoutItems(items, VANILLA_COLUMNS + extraColumns);
+		}
+	}
+
+	// The bank's bottom bar has four groups of buttons (rearrange and withdraw-as, quantity,
+	// placeholders and search, deposit), split by these separator lines.
+	private static final int[] BOTTOM_SEPARATORS = {
+		InterfaceID.Bankmain.BOTTOM_LINE4, InterfaceID.Bankmain.BOTTOM_LINE6, InterfaceID.Bankmain.DEPOSIT_LINE,
+	};
+	// Bottom bar widgets this plugin moved: id -> {x position mode, x} as the bank had them.
+	private final Map<Integer, int[]> bottomOriginals = new HashMap<>();
+
+	/**
+	 * In a wide bank, spreads the bottom bar's four groups across the width with equal space
+	 * between them (the first stays put, the last ends as far from the right edge as the first
+	 * is from the left), with each separator line in the middle of its gap.
+	 */
+	private void spreadBottom(int extra)
+	{
+		Widget bottom = client.getWidget(InterfaceID.Bankmain.BOTTOM);
+		Widget[] children = bottom == null ? null : bottom.getStaticChildren();
+		if (children == null)
+		{
+			return;
+		}
+		// Back to the bank's own places first, so every pass starts from the same layout.
+		for (Widget w : children)
+		{
+			int[] original = w == null ? null : bottomOriginals.get(w.getId());
+			if (original != null)
+			{
+				w.setXPositionMode(original[0]);
+				w.setOriginalX(original[1]);
+				revalidateTree(w);
+			}
+		}
+		if (extra <= 0)
+		{
+			return;
+		}
+
+		List<Widget> lines = new ArrayList<>();
+		List<Widget> rest = new ArrayList<>();
+		for (Widget w : children)
+		{
+			if (w == null)
+			{
+				continue;
+			}
+			boolean line = false;
+			for (int id : BOTTOM_SEPARATORS)
+			{
+				line |= w.getId() == id;
+			}
+			if (line)
+			{
+				lines.add(w);
+			}
+			// Anything as wide as half the bar is a background or a line across it, not a button.
+			else if (w.getWidth() < bottom.getWidth() / 2)
+			{
+				rest.add(w);
+			}
+		}
+		if (lines.size() != BOTTOM_SEPARATORS.length)
+		{
+			log.debug("Bottom bar: found {} of {} separator lines, left as it is", lines.size(), BOTTOM_SEPARATORS.length);
+			return;
+		}
+		lines.sort(Comparator.comparingInt(Widget::getRelativeX));
+
+		List<List<Widget>> groups = new ArrayList<>();
+		int[] min = new int[lines.size() + 1];
+		int[] max = new int[lines.size() + 1];
+		java.util.Arrays.fill(min, Integer.MAX_VALUE);
+		java.util.Arrays.fill(max, Integer.MIN_VALUE);
+		for (int g = 0; g <= lines.size(); g++)
+		{
+			groups.add(new ArrayList<>());
+		}
+		for (Widget w : rest)
+		{
+			int g = 0;
+			while (g < lines.size() && lines.get(g).getRelativeX() < w.getRelativeX())
+			{
+				g++;
+			}
+			groups.get(g).add(w);
+			// Hidden buttons move with their group but don't stretch it.
+			if (!w.isSelfHidden())
+			{
+				min[g] = Math.min(min[g], w.getRelativeX());
+				max[g] = Math.max(max[g], w.getRelativeX() + w.getWidth());
+			}
+		}
+		int used = 0;
+		for (int g = 0; g < groups.size(); g++)
+		{
+			if (min[g] == Integer.MAX_VALUE)
+			{
+				log.debug("Bottom bar: group {} is empty, left as it is", g);
+				return;
+			}
+			used += max[g] - min[g];
+		}
+		int last = groups.size() - 1;
+		int left = min[0];
+		int right = bottom.getWidth() - left;
+		int gap = (right - left - used) / last;
+		if (gap <= 0)
+		{
+			return;
+		}
+
+		int[] start = new int[groups.size()];
+		start[0] = left;
+		for (int g = 1; g < groups.size(); g++)
+		{
+			start[g] = g == last ? right - (max[g] - min[g]) : start[g - 1] + (max[g - 1] - min[g - 1]) + gap;
+		}
+		for (int g = 0; g < groups.size(); g++)
+		{
+			for (Widget w : groups.get(g))
+			{
+				moveBottom(w, w.getRelativeX() + start[g] - min[g]);
+			}
+		}
+		for (int i = 0; i < lines.size(); i++)
+		{
+			Widget line = lines.get(i);
+			int end = start[i] + max[i] - min[i];
+			moveBottom(line, (end + start[i + 1] - line.getWidth()) / 2);
+		}
+		log.debug("Bottom bar spread over {}px: groups start at {}, gap {}", bottom.getWidth(), java.util.Arrays.toString(start), gap);
+	}
+
+	private void moveBottom(Widget w, int x)
+	{
+		bottomOriginals.putIfAbsent(w.getId(), new int[]{w.getXPositionMode(), w.getOriginalX()});
+		w.setXPositionMode(WidgetPositionMode.ABSOLUTE_LEFT);
+		w.setOriginalX(x);
+		revalidateTree(w);
+	}
+
+	// Quest Helper's bank button: a background graphic it names "quest-helper" and a quest icon
+	// on top, at a fixed x in the bank's top bar. In a wide bank the centred title runs under it,
+	// so both move right by the extra width, keeping their distance from the close button.
+	private static final String QUEST_HELPER_BUTTON = "quest-helper";
+	// Per widget: {its own x, the x this plugin last gave it}.
+	private final Map<Widget, int[]> questHelperX = new HashMap<>();
+	private int extraWidth;
+
+	private void placeQuestHelper()
+	{
+		Widget universe = client.getWidget(InterfaceID.Bankmain.UNIVERSE);
+		Widget[] children = universe == null || universe.isHidden() ? null : universe.getDynamicChildren();
+		if (children == null)
+		{
+			return;
+		}
+		for (Widget w : children)
+		{
+			if (w != null && (QUEST_HELPER_BUTTON.equals(w.getName())
+				|| w.getType() == WidgetType.GRAPHIC && w.getSpriteId() == SpriteID.AchievementDiaryIcons.BLUE_QUESTS))
+			{
+				int[] x = questHelperX.get(w);
+				if (x == null || w.getOriginalX() != x[1])
+				{
+					// New, or Quest Helper placed it again itself.
+					x = new int[]{w.getOriginalX(), w.getOriginalX()};
+					questHelperX.put(w, x);
+				}
+				int want = x[0] + extraWidth;
+				if (w.getOriginalX() != want)
+				{
+					w.setOriginalX(want);
+					w.revalidate();
+					x[1] = want;
+				}
+			}
 		}
 	}
 
@@ -886,6 +1107,8 @@ public class BankImprovementsPlugin extends Plugin
 				layoutFor(tab, cols, cells, swapCells);
 			}
 			Section section = new Section(tab, editable, cols, cells, swapCells);
+			section.x = firstX;
+			section.top = top;
 			int sectionIndex = sections.size();
 			sections.add(section);
 
@@ -955,6 +1178,7 @@ public class BankImprovementsPlugin extends Plugin
 				newEnd = Math.max(newEnd, y + w.getOriginalHeight());
 			}
 			newEnd = Math.max(newEnd, top + lastRow * ROW_HEIGHT + ROW_HEIGHT);
+			section.rows = lastRow + 1;
 			shift = top + lastRow * ROW_HEIGHT - lastOriginalRowY;
 
 			for (Widget w : after.get(r))
@@ -1109,6 +1333,13 @@ public class BankImprovementsPlugin extends Plugin
 				taken.add(w);
 			}
 		}
+		for (Widget w : zoneWidgets)
+		{
+			if (!w.isSelfHidden())
+			{
+				taken.add(w);
+			}
+		}
 		for (Widget w : taken)
 		{
 			w.setType(WidgetType.GRAPHIC);
@@ -1125,6 +1356,7 @@ public class BankImprovementsPlugin extends Plugin
 		}
 		blankWidgets.removeAll(taken);
 		ghostWidgets.removeAll(taken);
+		zoneWidgets.removeAll(taken);
 		if (!taken.isEmpty())
 		{
 			log.debug("Released {} widgets taken over during the bank build", taken.size());
@@ -1161,25 +1393,32 @@ public class BankImprovementsPlugin extends Plugin
 		}
 		blankRefs.put(blank, ref);
 		// "Remove" options are deprioritised in onMenuEntryAdded, so they're never the left-click.
+		for (int action = 0; action < BLANK_ACTIONS; action++)
+		{
+			blank.setAction(action, null);
+		}
 		if (ref.columnBlank)
 		{
 			blank.setAction(0, "Remove blank column");
-			blank.setAction(1, null);
-			blank.setAction(2, null);
-			blank.setAction(3, null);
-			// Ops only reach a widget whose click mask allows them. DRAG_ON makes it a drop target.
-			blank.setClickMask(WidgetConfig.transmitAction(0) | WidgetConfig.DRAG_ON);
+			// Ops only reach a widget whose click mask allows them. DRAG lets it be picked up and
+			// moved (the whole column moves); DRAG_ON makes it a drop target.
+			blank.setClickMask(WidgetConfig.transmitAction(0) | WidgetConfig.DRAG | WidgetConfig.DRAG_ON);
 		}
 		else
 		{
-			blank.setAction(0, "Remove blank");
-			blank.setAction(1, "Remove blank row");
-			blank.setAction(2, "Remove blank column");
-			blank.setAction(3, null);
-			// DRAG lets it be picked up and moved.
-			blank.setClickMask(WidgetConfig.transmitAction(0) | WidgetConfig.transmitAction(1)
-				| WidgetConfig.transmitAction(2) | WidgetConfig.transmitAction(3)
-				| WidgetConfig.DRAG | WidgetConfig.DRAG_ON);
+			// Left-click selects (styleBlank swaps in "Deselect" and adds "Deselect all").
+			blank.setAction(OP_SELECT - 1, "Select");
+			blank.setAction(OP_SELECT_CHUNK - 1, "Select chunk");
+			blank.setAction(OP_SELECT_ROW - 1, "Select row");
+			blank.setAction(OP_REMOVE - 1, "Remove blank");
+			blank.setAction(OP_REMOVE_ROW - 1, "Remove blank row");
+			blank.setAction(OP_REMOVE_COLUMN - 1, "Remove blank column");
+			int mask = WidgetConfig.DRAG | WidgetConfig.DRAG_ON;
+			for (int action = 0; action < BLANK_ACTIONS; action++)
+			{
+				mask |= WidgetConfig.transmitAction(action);
+			}
+			blank.setClickMask(mask);
 		}
 		styleBlank(blank, ref);
 		if (blank == highlighted)
@@ -1217,17 +1456,79 @@ public class BankImprovementsPlugin extends Plugin
 		{
 			return;
 		}
-		int tab = sections.get(ref.section).tab;
+		Section section = sections.get(ref.section);
+		int tab = section.tab;
 		int cell = cellCode(ref.row, ref.column);
 		record("CLICK op " + op + " on " + (ref.columnBlank ? "column" : ref.swap ? "swap" : "normal")
 			+ " blank r" + ref.row + " c" + ref.column + " in tab " + tab);
-		if (ref.columnBlank || op == 3)
+		if (!ref.columnBlank && op == OP_SELECT)
+		{
+			int grid = GridFlow.cell(ref.row, ref.column);
+			if (client.isKeyPressed(KeyCode.KC_SHIFT) && tab == selectedTab && selectAnchor >= 0)
+			{
+				// Shift-click: every blank in the rectangle from the last blank clicked to this one.
+				select(tab, area(section, selectAnchor, grid));
+			}
+			else if (isSelected(ref))
+			{
+				selectedCells.remove(grid);
+				restyleBlanks();
+			}
+			else
+			{
+				select(tab, Collections.singleton(grid));
+			}
+			selectAnchor = grid;
+			return;
+		}
+		if (!ref.columnBlank && op == OP_SELECT_CHUNK)
+		{
+			select(tab, chunk(section, GridFlow.cell(ref.row, ref.column)));
+			return;
+		}
+		if (!ref.columnBlank && op == OP_SELECT_ROW)
+		{
+			Set<Integer> row = new HashSet<>();
+			for (int c : section.cells)
+			{
+				if (GridFlow.rowOf(c) == ref.row && GridFlow.columnOf(c) < layoutColumns && !section.columns.contains(GridFlow.columnOf(c)))
+				{
+					row.add(c);
+				}
+			}
+			select(tab, row);
+			return;
+		}
+		if (!ref.columnBlank && op == OP_REMOVE_SELECTED)
+		{
+			if (tab == selectedTab)
+			{
+				Set<Integer> codes = new HashSet<>();
+				for (int c : selectedCells)
+				{
+					codes.add(cellCode(GridFlow.rowOf(c), GridFlow.columnOf(c)));
+				}
+				record("REMOVE " + codes.size() + " selected blanks in tab " + tab);
+				removeCodes(tab, code -> codes.contains(baseCode(code)));
+			}
+			clearSelection();
+			saveLayouts();
+			bankSearch.layoutBank();
+			return;
+		}
+		if (!ref.columnBlank && op == OP_DESELECT_ALL)
+		{
+			clearSelection();
+			restyleBlanks();
+			return;
+		}
+		if (ref.columnBlank || op == OP_REMOVE_COLUMN)
 		{
 			// "Remove blank column": the column rule and every blank cell in this column.
 			removeCodes(tab, code -> baseCode(code) == ref.column
 				|| baseCode(code) >= GridFlow.MAX_COLUMNS && GridFlow.columnOf(baseCode(code)) == ref.column);
 		}
-		else if (op == 2)
+		else if (op == OP_REMOVE_ROW)
 		{
 			// "Remove blank row": every blank cell in this row of the tab.
 			removeCodes(tab, code -> baseCode(code) >= GridFlow.MAX_COLUMNS
@@ -1237,29 +1538,318 @@ public class BankImprovementsPlugin extends Plugin
 		{
 			removeCodes(tab, code -> baseCode(code) == cell);
 		}
+		// A removed blank mustn't come back selected if a blank is later added in its cell.
+		clearSelection();
 		saveLayouts();
 		bankSearch.layoutBank();
 	}
 
-	/** A blank dropped on an item takes that item's cell; the items flow around it. */
+	// Selected blanks: grid cells (GridFlow.cell) of one tab. Dragging a selected blank moves
+	// them all; dragging any other blank moves only that one.
+	private int selectedTab = -1;
+	private final Set<Integer> selectedCells = new HashSet<>();
+	// The last blank clicked to select, where a shift-click's rectangle starts.
+	private int selectAnchor = -1;
+
+	private boolean isSelected(BlankRef ref)
+	{
+		return ref != null && !ref.columnBlank && ref.section < sections.size()
+			&& sections.get(ref.section).tab == selectedTab && selectedCells.contains(GridFlow.cell(ref.row, ref.column));
+	}
+
+	/** Adds cells to the selection. Selecting in another tab starts a new selection. */
+	private void select(int tab, Set<Integer> cells)
+	{
+		if (tab != selectedTab)
+		{
+			clearSelection();
+			selectedTab = tab;
+		}
+		selectedCells.addAll(cells);
+		restyleBlanks();
+	}
+
+	private void clearSelection()
+	{
+		selectedTab = -1;
+		selectedCells.clear();
+		selectAnchor = -1;
+	}
+
+	/** The blank cells in the rectangle with corners {@code a} and {@code b}. */
+	private Set<Integer> area(Section section, int a, int b)
+	{
+		Set<Integer> found = new HashSet<>();
+		for (int r = Math.min(GridFlow.rowOf(a), GridFlow.rowOf(b)); r <= Math.max(GridFlow.rowOf(a), GridFlow.rowOf(b)); r++)
+		{
+			for (int c = Math.min(GridFlow.columnOf(a), GridFlow.columnOf(b)); c <= Math.max(GridFlow.columnOf(a), GridFlow.columnOf(b)); c++)
+			{
+				if (section.cells.contains(GridFlow.cell(r, c)) && !section.columns.contains(c))
+				{
+					found.add(GridFlow.cell(r, c));
+				}
+			}
+		}
+		return found;
+	}
+
+	/** The blank cells joined to {@code start} side by side or above and below. */
+	private Set<Integer> chunk(Section section, int start)
+	{
+		Set<Integer> found = new HashSet<>();
+		java.util.ArrayDeque<Integer> todo = new java.util.ArrayDeque<>();
+		todo.add(start);
+		while (!todo.isEmpty())
+		{
+			int c = todo.poll();
+			int column = GridFlow.columnOf(c);
+			if (!section.cells.contains(c) || column >= layoutColumns || section.columns.contains(column) || !found.add(c))
+			{
+				continue;
+			}
+			todo.add(c + 1);
+			todo.add(c - 1);
+			todo.add(c + GridFlow.MAX_COLUMNS);
+			todo.add(c - GridFlow.MAX_COLUMNS);
+		}
+		return found;
+	}
+
+	/** Redraws every showing blank, after the selection changed. */
+	private void restyleBlanks()
+	{
+		for (Map.Entry<Widget, BlankRef> e : blankRefs.entrySet())
+		{
+			styleBlank(e.getKey(), e.getValue());
+		}
+		// The drop-zone fill was just drawn over, so let the next frame put it back.
+		highlighted = null;
+	}
+
+	/** A blank (or a column of them) being dragged: where it, or the selection, would land. */
+	private static final class BlankMove
+	{
+		final Section section;
+		final boolean column;
+		final int fromColumn;
+		final int toColumn;
+		final Set<Integer> from;
+		final Set<Integer> to;
+		final boolean valid;
+
+		BlankMove(Section section, boolean column, int fromColumn, int toColumn, Set<Integer> from, Set<Integer> to, boolean valid)
+		{
+			this.section = section;
+			this.column = column;
+			this.fromColumn = fromColumn;
+			this.toColumn = toColumn;
+			this.from = from;
+			this.to = to;
+			this.valid = valid;
+		}
+
+		boolean moves()
+		{
+			return column ? fromColumn != toColumn : !from.equals(to);
+		}
+	}
+
+	/**
+	 * Where a dragged blank would go if dropped now: the cell under the mouse, in the dragged
+	 * blank's own section. A selected blank brings the rest of the selection, keeping its shape.
+	 */
+	private BlankMove blankMove(Widget dragged)
+	{
+		BlankRef ref = blankRefs.get(dragged);
+		if (ref == null || ref.section >= sections.size() || !sections.get(ref.section).editable)
+		{
+			return null;
+		}
+		Section section = sections.get(ref.section);
+		int[] at = cellAtMouse(section);
+		if (at == null)
+		{
+			return null;
+		}
+		int row = at[0];
+		int column = at[1];
+		if (ref.columnBlank)
+		{
+			boolean valid = column >= 0 && column < layoutColumns && (column == ref.column || !section.columns.contains(column));
+			return new BlankMove(section, true, ref.column, column, Set.of(), Set.of(), valid);
+		}
+
+		Set<Integer> from = new HashSet<>();
+		if (isSelected(ref))
+		{
+			for (int c : selectedCells)
+			{
+				if (section.cells.contains(c))
+				{
+					from.add(c);
+				}
+			}
+		}
+		from.add(GridFlow.cell(ref.row, ref.column));
+		int dr = row - ref.row;
+		int dc = column - ref.column;
+		// With other tabs drawn below ("view all"), blanks stay within their own tab's rows.
+		int lastRow = sections.size() > 1 ? section.rows - 1 : Integer.MAX_VALUE;
+		Set<Integer> to = new HashSet<>();
+		boolean valid = true;
+		for (int c : from)
+		{
+			int r = GridFlow.rowOf(c) + dr;
+			int col = GridFlow.columnOf(c) + dc;
+			valid &= r >= 0 && r <= lastRow && col >= 0 && col < layoutColumns && !section.columns.contains(col);
+			to.add(GridFlow.cell(Math.max(0, r), Math.max(0, Math.min(col, GridFlow.MAX_COLUMNS - 1))));
+		}
+		return new BlankMove(section, false, 0, 0, from, to, valid);
+	}
+
+	/** The grid cell under the mouse in a section, as {row, column}, or null if outside the items. */
+	private int[] cellAtMouse(Section section)
+	{
+		Widget items = client.getWidget(InterfaceID.Bankmain.ITEMS);
+		net.runelite.api.Point mouse = client.getMouseCanvasPosition();
+		net.runelite.api.Point origin = items == null ? null : items.getCanvasLocation();
+		if (mouse == null || origin == null)
+		{
+			return null;
+		}
+		int x = mouse.getX() - origin.getX();
+		int y = mouse.getY() - origin.getY();
+		if (x < 0 || y < 0 || x >= items.getWidth() || y >= items.getHeight())
+		{
+			return null;
+		}
+		// A cell is the 36px item plus the gap after it, centred on the item.
+		int column = Math.floorDiv(x + items.getScrollX() - section.x + (COLUMN_WIDTH - ITEM_WIDTH) / 2, COLUMN_WIDTH);
+		int row = Math.floorDiv(y + items.getScrollY() - section.top + (ROW_HEIGHT - ITEM_HEIGHT) / 2, ROW_HEIGHT);
+		return new int[]{row, column};
+	}
+
+	/** A dropped blank (or the selection, or a column) moves to the cell under the mouse. */
 	private void blankDropped(Widget blank)
 	{
-		BlankRef ref = blankRefs.get(blank);
-		Widget target = client.getDraggedOnWidget();
-		ItemCell at = target == null ? null : itemCells.get(target.getIndex());
-		record("BLANK DRAG from " + (ref == null ? "?" : "r" + ref.row + " c" + ref.column) + " onto "
-			+ (target == null ? "nothing" : isItem(target) ? name(target.getItemId()) : "non-item")
-			+ (at == null ? "" : " at r" + at.row + " c" + at.column));
-		if (ref != null && !ref.columnBlank && target != null && target.getParentId() == InterfaceID.Bankmain.ITEMS
-			&& isItem(target) && at != null && sections.get(at.section).editable)
+		BlankMove move = blankMove(blank);
+		hideZones();
+		record("BLANK DRAG " + (move == null ? "outside the tab"
+			: move.column ? "column " + move.fromColumn + " to " + move.toColumn
+			: move.from.size() + " blanks " + move.from + " to " + move.to) + (move != null && !move.valid ? " (doesn't fit)" : ""));
+		if (move != null && move.valid && move.moves())
 		{
-			int from = cellCode(ref.row, ref.column);
-			int to = cellCode(at.row, at.column);
-			removeCodes(sections.get(ref.section).tab, code -> baseCode(code) == from);
-			addCodes(sections.get(at.section).tab, target, Collections.singleton(to));
+			int tab = move.section.tab;
+			if (move.column)
+			{
+				addCodes(tab, null, Collections.singleton(move.toColumn));
+				removeCodes(tab, code -> baseCode(code) == move.fromColumn);
+			}
+			else
+			{
+				Set<Integer> added = new HashSet<>();
+				for (int c : move.to)
+				{
+					added.add(cellCode(GridFlow.rowOf(c), GridFlow.columnOf(c)));
+				}
+				Set<Integer> removed = new HashSet<>();
+				for (int c : move.from)
+				{
+					removed.add(cellCode(GridFlow.rowOf(c), GridFlow.columnOf(c)));
+				}
+				removed.removeAll(added);
+				// Added first: the tab's layout is found through its existing blanks.
+				addCodes(tab, null, added);
+				removeCodes(tab, code -> removed.contains(baseCode(code)));
+				if (tab == selectedTab && selectedCells.containsAll(move.from))
+				{
+					// The selection moves with its blanks, so it can be nudged again.
+					selectedCells.removeAll(move.from);
+					selectedCells.addAll(move.to);
+					selectAnchor = -1;
+				}
+			}
 			saveLayouts();
 		}
 		bankSearch.layoutBank();
+	}
+
+	// Drop zones: while blanks are dragged, the cells they would land in are filled, light when
+	// they fit and red when they don't. Our own rectangles over the items, reused every drag.
+	private static final int ZONE_FILL = 0xffffff;
+	private static final int ZONE_BAD_FILL = 0xd83a2a;
+	private static final int ZONE_OPACITY = 170;
+	private final List<Widget> zoneWidgets = new ArrayList<>();
+	private boolean zonesShowing;
+
+	private void showZones(BlankMove move)
+	{
+		Widget items = client.getWidget(InterfaceID.Bankmain.ITEMS);
+		if (items == null)
+		{
+			return;
+		}
+		Section section = move.section;
+		List<int[]> boxes = new ArrayList<>();
+		if (move.column)
+		{
+			boxes.add(new int[]{section.x + move.toColumn * COLUMN_WIDTH, section.top, ITEM_WIDTH,
+				Math.max(1, section.rows) * ROW_HEIGHT - (ROW_HEIGHT - ITEM_HEIGHT)});
+		}
+		else
+		{
+			for (int c : move.to)
+			{
+				boxes.add(new int[]{section.x + GridFlow.columnOf(c) * COLUMN_WIDTH, section.top + GridFlow.rowOf(c) * ROW_HEIGHT,
+					ITEM_WIDTH, ITEM_HEIGHT});
+			}
+		}
+		for (int i = 0; i < Math.max(boxes.size(), zoneWidgets.size()); i++)
+		{
+			if (i >= boxes.size())
+			{
+				zoneWidgets.get(i).setHidden(true);
+				continue;
+			}
+			Widget zone = i < zoneWidgets.size() ? zoneWidgets.get(i) : null;
+			if (zone == null || items.getChild(zone.getIndex()) != zone)
+			{
+				// No listener and no click mask, so it never takes the drop or the mouse.
+				zone = items.createChild(WidgetType.RECTANGLE);
+				zone.setFilled(true);
+				if (i < zoneWidgets.size())
+				{
+					zoneWidgets.set(i, zone);
+				}
+				else
+				{
+					zoneWidgets.add(zone);
+				}
+			}
+			int[] box = boxes.get(i);
+			zone.setTextColor(move.valid ? ZONE_FILL : ZONE_BAD_FILL);
+			zone.setOpacity(ZONE_OPACITY);
+			zone.setOriginalX(box[0]);
+			zone.setOriginalY(box[1]);
+			zone.setOriginalWidth(box[2]);
+			zone.setOriginalHeight(box[3]);
+			zone.setHidden(false);
+			zone.revalidate();
+		}
+		zonesShowing = true;
+	}
+
+	private void hideZones()
+	{
+		if (!zonesShowing)
+		{
+			return;
+		}
+		for (Widget zone : zoneWidgets)
+		{
+			zone.setHidden(true);
+		}
+		zonesShowing = false;
 	}
 
 	private static int cellCode(int row, int column)
@@ -1400,7 +1990,7 @@ public class BankImprovementsPlugin extends Plugin
 	@Subscribe
 	public void onMenuEntryAdded(MenuEntryAdded event)
 	{
-		if (event.getActionParam1() == InterfaceID.Bankmain.ITEMS && event.getOption().startsWith("Remove blank"))
+		if (event.getActionParam1() == InterfaceID.Bankmain.ITEMS && event.getOption().startsWith("Remove "))
 		{
 			// Removing is right-click only, so a stray left-click never deletes a blank.
 			event.getMenuEntry().setDeprioritized(true);
@@ -1427,27 +2017,29 @@ public class BankImprovementsPlugin extends Plugin
 			.setOption("Add blank")
 			.setTarget(event.getTarget())
 			.setType(MenuAction.RUNELITE);
+		// The game's menus go one level deep, so the directions are listed side by side rather
+		// than as Column > Before / After. Each entry is put at the bottom, so this reads top down
+		// from the last one added: Before, After, Row above, Row below, Column before, Column
+		// after, Block.
 		Menu options = addBlank.createSubMenu();
-		options.createMenuEntry(0)
-			.setOption("Column")
+		addOption(options, "Block " + bw + "x" + bh, section.tab, item, block(section, cell.row, cell.column, bw, bh));
+		if (cell.column + 1 < layoutColumns)
+		{
+			addOption(options, "Column after", section.tab, item, Collections.singleton(cell.column + 1));
+		}
+		addOption(options, "Column before", section.tab, item, Collections.singleton(cell.column));
+		addOption(options, "Row below", section.tab, item, block(section, cell.row + 1, 0, layoutColumns, 1));
+		addOption(options, "Row above", section.tab, item, block(section, cell.row, 0, layoutColumns, 1));
+		addOption(options, "After", section.tab, item, Collections.singleton(cellAfter(section, cell)));
+		addOption(options, "Before", section.tab, item, Collections.singleton(cellCode(cell.row, cell.column)));
+	}
+
+	private void addOption(Menu menu, String option, int tab, Widget item, Set<Integer> codes)
+	{
+		menu.createMenuEntry(0)
+			.setOption(option)
 			.setType(MenuAction.RUNELITE)
-			.onClick(e -> addAndRelayout(section.tab, item, Collections.singleton(cell.column)));
-		options.createMenuEntry(0)
-			.setOption("Block " + bw + "x" + bh)
-			.setType(MenuAction.RUNELITE)
-			.onClick(e -> addAndRelayout(section.tab, item, block(section, cell.row, cell.column, bw, bh)));
-		options.createMenuEntry(0)
-			.setOption("Row above")
-			.setType(MenuAction.RUNELITE)
-			.onClick(e -> addAndRelayout(section.tab, item, block(section, cell.row, 0, layoutColumns, 1)));
-		options.createMenuEntry(0)
-			.setOption("After")
-			.setType(MenuAction.RUNELITE)
-			.onClick(e -> addAndRelayout(section.tab, item, Collections.singleton(cellAfter(section, cell))));
-		options.createMenuEntry(0)
-			.setOption("Before")
-			.setType(MenuAction.RUNELITE)
-			.onClick(e -> addAndRelayout(section.tab, item, Collections.singleton(cellCode(cell.row, cell.column))));
+			.onClick(e -> addAndRelayout(tab, item, codes));
 	}
 
 	private void addAndRelayout(int tab, Widget item, Set<Integer> codes)
@@ -1591,15 +2183,30 @@ public class BankImprovementsPlugin extends Plugin
 	public void onBeforeRender(BeforeRender event)
 	{
 		showGhostTooltip();
+		placeQuestHelper();
 		Widget over = null;
+		BlankMove move = null;
 		if (client.isDraggingWidget())
 		{
 			Widget dragged = client.getDraggedWidget();
 			Widget target = client.getDraggedOnWidget();
-			if (dragged != null && dragged != target && blankRefs.containsKey(target))
+			if (blankRefs.containsKey(dragged))
+			{
+				// A blank being moved: its drop zones say where it lands.
+				move = blankMove(dragged);
+			}
+			else if (dragged != null && dragged != target && blankRefs.containsKey(target))
 			{
 				over = target;
 			}
+		}
+		if (move != null)
+		{
+			showZones(move);
+		}
+		else
+		{
+			hideZones();
 		}
 		if (over == highlighted)
 		{
@@ -1620,9 +2227,16 @@ public class BankImprovementsPlugin extends Plugin
 
 	private void styleBlank(Widget blank, BlankRef ref)
 	{
-		blank.setFilled(false);
-		blank.setTextColor(BLANK_OUTLINE);
-		blank.setOpacity(0);
+		boolean selected = isSelected(ref);
+		blank.setFilled(selected);
+		blank.setTextColor(selected ? SELECTED_FILL : BLANK_OUTLINE);
+		blank.setOpacity(selected ? SELECTED_OPACITY : 0);
+		if (ref != null && !ref.columnBlank)
+		{
+			blank.setAction(OP_SELECT - 1, selected ? "Deselect" : "Select");
+			blank.setAction(OP_DESELECT_ALL - 1, selectedCells.isEmpty() ? null : "Deselect all");
+			blank.setAction(OP_REMOVE_SELECTED - 1, selectedCells.isEmpty() ? null : "Remove selected");
+		}
 	}
 
 	// Debug recorder: blank actions, drops and their results go to the client log (debug level,
@@ -2179,7 +2793,7 @@ public class BankImprovementsPlugin extends Plugin
 
 	private boolean isOurs(Widget w)
 	{
-		return blankRefs.containsKey(w) || ghostTips.containsKey(w) || ghostWidgets.contains(w);
+		return blankRefs.containsKey(w) || ghostTips.containsKey(w) || ghostWidgets.contains(w) || zoneWidgets.contains(w);
 	}
 
 	private void placeGhost(Widget items, int index, SetupCell cell, int x, int y)

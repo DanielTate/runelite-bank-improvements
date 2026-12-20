@@ -13,6 +13,8 @@ own for raids and bosses.
   you want it.
 - **Extra columns** sets how many columns are added (default 4). The bank never grows wider
   than the game view.
+- In a wide bank the buttons along the bottom are spread evenly across it, and Quest Helper's
+  bank button moves right to stay clear of the title.
 
 ### Fuzzy search
 
@@ -22,11 +24,17 @@ own for raids and bosses.
 
 ### Blank spaces
 
-- Right-click an item and choose **Add blank** to leave a gap before or after it, or to add a
-  blank row, a blank column or a whole block. The block size is set in the settings.
+- Right-click an item and choose **Add blank**: before or after it, a row above or below, a
+  column before or after, or a whole block. The block size is set in the settings.
 - Blanks stay where you put them when items are added, removed or moved, and when tabs are
   reordered.
 - Drop an item on a blank to move it there. This needs the bank's Insert mode.
+- Click a blank to select it (it turns orange), or shift-click to select every blank in the
+  rectangle from the last one you clicked. Right-click a blank for **Select chunk** (all the
+  blanks joined to it), **Select row**, **Deselect all** and **Remove selected**.
+- Drag a blank to move it. Drag a selected blank and the whole selection moves with it, and
+  drag a blank column to move the column. While you drag, the cells it would land in light
+  up, or turn red if it won't fit.
 - Blanks are only drawn on screen. They aren't items and don't use bank space.
 
 ### Filter window
