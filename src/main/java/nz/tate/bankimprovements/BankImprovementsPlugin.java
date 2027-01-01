@@ -500,6 +500,7 @@ public class BankImprovementsPlugin extends Plugin
 		}
 		originalWidths.clear();
 		bottomOriginals.clear();
+		menuToggleX.clear();
 
 		for (Widget w : hiddenForSearch)
 		{
@@ -581,6 +582,7 @@ public class BankImprovementsPlugin extends Plugin
 		setWidth(client.getWidget(InterfaceID.Bankmain.TABS), TABS_WIDTH + extra);
 		setWidth(client.getWidget(InterfaceID.Bankmain.TABS_LINE0), TABS_LINE_WIDTH + extra);
 		setWidth(items, ITEMS_WIDTH + extra);
+		spreadMenuToggles(extra);
 		Widget top = widenContainers(universe, UNIVERSE_WIDTH + extra);
 		revalidateTree(top);
 		extraWidth = extra;
@@ -593,6 +595,35 @@ public class BankImprovementsPlugin extends Plugin
 		if (relayout)
 		{
 			layoutItems(items, VANILLA_COLUMNS + extraColumns);
+		}
+	}
+
+	// The tick boxes in the bank settings menu, in two columns.
+	private static final int[] MENU_TOGGLES = {
+		InterfaceID.Bankmain.INCINERATOR_TOGGLE, InterfaceID.Bankmain.BANKTUT_TOGGLE,
+		InterfaceID.Bankmain.SIDEOPS_TOGGLE, InterfaceID.Bankmain.BANKOPS_TOGGLE,
+		InterfaceID.Bankmain.DEPOSITWORN_TOGGLE, InterfaceID.Bankmain.DEPOSITINV_TOGGLE,
+		InterfaceID.Bankmain.POPUP_TAB_FORGETPOS, InterfaceID.Bankmain.DEPOSITCONTAINERS_TOGGLE,
+		InterfaceID.Bankmain.CHUGGINGBARREL_TOGGLE, InterfaceID.Bankmain.DEPOSITPOTION_TOGGLE,
+	};
+	// Tick box id -> x as the bank had it.
+	private final Map<Integer, Integer> menuToggleX = new HashMap<>();
+
+	/**
+	 * Keeps the settings menu's two columns apart. The game pins the left column to the right edge
+	 * and the right column to the left edge, so widening the bank slides them over each other:
+	 * half the extra width on each puts them back either side of the middle.
+	 */
+	private void spreadMenuToggles(int extra)
+	{
+		for (int id : MENU_TOGGLES)
+		{
+			Widget w = client.getWidget(id);
+			// Centred until the bank's own script has placed it.
+			if (w != null && w.getXPositionMode() != WidgetPositionMode.ABSOLUTE_CENTER)
+			{
+				w.setOriginalX(menuToggleX.computeIfAbsent(id, i -> w.getOriginalX()) + extra / 2);
+			}
 		}
 	}
 
