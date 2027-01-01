@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.1
+
+- **Wide bank**: the tick boxes in the bank settings menu no longer overlap.
+
 ## 1.1
 
 - **Move blanks**: select blanks (click, shift-click for a rectangle, or right-click for a
